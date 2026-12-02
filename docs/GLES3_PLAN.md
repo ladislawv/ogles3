@@ -11,8 +11,14 @@ tag. The ReadMe's "New in 1.0.2" (the swap behaviour; the compute dispatch fix, 
 rebuilt 1.0.1 archives); README.md, Install-ogles3, GettingStarted, ReadMe-SDL, SDL.md and
 ogles3.doc name 1.0.2. The demos zip is 1.0.1's with only `libs/ogles3.library` replaced (no shader
 or variant key changed); `build_release.sh dist` deletes every `ogles3-*.zip` in `release/dist/`,
-the demos zip included, so it is kept aside first. `SHA256SUMS` lists all six. Not run on the A1200
-as archives: the library is 6c2206a's, run there below (`m8-5`, `m1-1`, Quake III).
+the demos zip included, so it is kept aside first. `SHA256SUMS` lists all six. The library is
+6c2206a's, run below (`m8-5`, `m1-1`, Quake III). **The demos zip on the A1200**
+(`ogles2-demos-20261202-220532`; the developer's `LIBS:ogles3.library` renamed for the run and put
+back after, `LIBS:v3dglslc3` theirs): `00-version.txt` 1.1 (02.12.2026), each of the nine logs
+"the colour destroyed by aglSwapBuffers (the default)", no compile (all 120 links from `shaders/`;
+the one "compiler:" line names it for the cache drawer), no error. Boing 2026 33.1 fps (ES 2.0 way
+56.3), Boing Ocean 48.9 (56.7), Boing Swarm 101.1 (15.3), Juggler 84.6, MODERN 30.4, ES 2.0 way
+16.5 (no screenshots: that none needs the colour kept is from reading them, below).
 
 **The colour undefined after aglSwapBuffers (2026-12-02, the developer's task; built and run on
 the A1200).** A program that does not clear its colour each frame (Quake III never
