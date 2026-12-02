@@ -1,4 +1,4 @@
-ogles3.library 1.1 (release 1.0.1) for AmigaOS 3.x on PiStorm
+ogles3.library 1.1 (release 1.0.2) for AmigaOS 3.x on PiStorm
 ==============================================================
 
 By Ladislav Vojnic (ladislawv), Aleksandar Vojnic (R-Typer)
@@ -20,7 +20,7 @@ is still being looked at. Please report what goes wrong, with the log
 
 Contents
 --------
-   1. New in 1.0.1
+   1. New in 1.0.2
    2. Requirements
    3. What is in this archive
    4. Installing
@@ -36,9 +36,29 @@ Contents
   14. Credits
 
 
-1. New in 1.0.1
+1. New in 1.0.2
 ---------------
-Library and shader compiler 1.1: install both (Execute Install-ogles3).
+The library is 1.1 of 02.12.2026; the shader compiler is 1.0.1's,
+unchanged, so the shaders compiled into OGLES3Cache: stay. Install with
+Execute Install-ogles3, as before.
+
+- Faster frames for programs that do not clear the picture each frame
+  (Quake III, for one). After aglSwapBuffers the picture is now
+  undefined, as EGL drivers have it on phones (EGL_BUFFER_DESTROYED), so
+  the next frame no longer reads the old one back into the GPU: 8 MB a
+  frame at 1920x1080, where Quake III went from 60 to 65 fps.
+  A program that draws only part of the picture each frame, over the
+  last one, keeps the old way with the tag
+  OGLES3_CCT_PISTORM_SWAP_BEHAVIOR (OGLES3_SWAP_PRESERVED); for a
+  program built without it: SetEnv OGLES3/SwapPreserve 1. A program
+  drawing into its own bitmap (OGLES3_CCT_BITMAP) keeps its picture as
+  before.
+- Compute: a dispatch no longer copies back the storage buffers an
+  earlier dispatch wrote. Programs that run several dispatches a frame
+  on large buffers are much faster (the demo Boing Sand: 4.9 to 18.6
+  fps). This fix was also in the 1.0.1 archives rebuilt on 27.11.2026.
+
+New in 1.0.1: library and shader compiler 1.1.
 
 - Extensions toward OpenGL ES 3.2 (the SDK's ogles3.doc lists them):
   geometry shaders with layered rendering, texture buffers, cube map
@@ -80,7 +100,7 @@ Library and shader compiler 1.1: install both (Execute Install-ogles3).
   Examples/            small programs with their compiled shaders (see 9)
   SDK/                 headers, import libraries, documentation and the
                        examples' sources, for programmers (only in
-                       ogles3-1.0.1-sdk.lha; see 11)
+                       ogles3-1.0.2-sdk.lha; see 11)
   LICENSE, licences/   licences and notices
 
 
@@ -240,8 +260,8 @@ T:ogles3.log.old and a new one starts. OGLES3/LogMax sets the cap in KB
 -------------------
 The SDK comes in two forms:
 
-  ogles3-1.0.1-sdk.lha  this archive with SDK/ added
-  ogles3-1.0.1-sdk.zip  the SDK alone, for building on a PC with a
+  ogles3-1.0.2-sdk.lha  this archive with SDK/ added
+  ogles3-1.0.2-sdk.zip  the SDK alone, for building on a PC with a
                         cross compiler
 
 It holds:

@@ -88,7 +88,7 @@ extern "C" {
  * tag, the environment variable OGLES3/SwapPreserve (1 or 0) decides, else
  * destroyed, but preserved with OGLES3_CCT_BITMAP (the program may draw into
  * its bitmap between frames). Depth and stencil are always undefined after
- * a swap. Libraries 1.1 and older ignore the tag (and preserve). Any other
+ * a swap. Libraries before release 1.0.2 ignore the tag (and preserve). Any other
  * value fails aglCreateContext2 with OGLES3_CCE_BAD_TAGS. */
 #define OGLES3_CCT_PISTORM_SWAP_BEHAVIOR    (OGLES3_CCT_PISTORM_MIN + 7)
 #define OGLES3_SWAP_PRESERVED               0x3094 /* EGL_BUFFER_PRESERVED */

@@ -1,5 +1,19 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
+**Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
+`es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated
+02.12.2026 (765,480 bytes, `$VER: ogles3.library 1.1 (02.12.2026)`), as 1.0.1's rebuild of
+2026-11-27 kept it: `v3dglslc3` is 1.0.1's own, byte for byte (`$VER` 1.1 (19.11.2026);
+`build_release.sh` checks only the version.revision), so compiler ids, users' caches and the demos'
+shipped variants stay. A new revision would have needed a new compiler build, so a new stamp and
+every cache recompiled. `<libraries/ogles3.h>` says libraries before release 1.0.2 ignore the swap
+tag. The ReadMe's "New in 1.0.2" (the swap behaviour; the compute dispatch fix, already in the
+rebuilt 1.0.1 archives); README.md, Install-ogles3, GettingStarted, ReadMe-SDL, SDL.md and
+ogles3.doc name 1.0.2. The demos zip is 1.0.1's with only `libs/ogles3.library` replaced (no shader
+or variant key changed); `build_release.sh dist` deletes every `ogles3-*.zip` in `release/dist/`,
+the demos zip included, so it is kept aside first. `SHA256SUMS` lists all six. Not run on the A1200
+as archives: the library is 6c2206a's, run there below (`m8-5`, `m1-1`, Quake III).
+
 **The colour undefined after aglSwapBuffers (2026-12-02, the developer's task; built and run on
 the A1200).** A program that does not clear its colour each frame (Quake III never
 does) made every frame's first job load the whole picture into the tiles: 8 MB a frame at
