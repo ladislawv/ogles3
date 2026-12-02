@@ -187,6 +187,12 @@ ogles3.library/--background--                   ogles3.library/--background--
                        the one before) and a new one starts.
        OGLES3/MSAA     4 or 0: 4x multisampling for contexts created
                        without OGLES3_CCT_PISTORM_MSAA.
+       OGLES3/SwapPreserve
+                       1 or 0: for contexts created without
+                       OGLES3_CCT_PISTORM_SWAP_BEHAVIOR, 1 keeps the picture
+                       across aglSwapBuffers(), 0 leaves it undefined. For
+                       a program that draws only part of the screen each
+                       frame over the last one and was built before the tag.
        OGLES3/Version  20, 30 or 31: the OpenGL ES version of contexts
                        created without OGLES3_CCT_PISTORM_ES_VERSION
                        (default: the highest, 3.1), e.g. 20 for a program
@@ -414,6 +420,17 @@ ogles3.library/aglCreateContext2               ogles3.library/aglCreateContext2
                compiled variant (instructions, threads, spills).
            OGLES3_CCT_PISTORM_MSAA (ULONG): 0 or 4 samples per pixel for
                the default framebuffer; without the tag, ENV:OGLES3/MSAA.
+           OGLES3_CCT_PISTORM_SWAP_BEHAVIOR (ULONG): what aglSwapBuffers()
+               leaves in the colour, as EGL_SWAP_BEHAVIOR:
+               OGLES3_SWAP_DESTROYED (0x3095, EGL_BUFFER_DESTROYED): undefined,
+               so the next frame does not read the old picture back into
+               the GPU (a program that does not clear the colour each frame
+               saves that read: 8 MB a frame at 1920x1080);
+               OGLES3_SWAP_PRESERVED (0x3094, EGL_BUFFER_PRESERVED): kept, for
+               a program that draws only part of the screen each frame.
+               Without the tag, ENV:OGLES3/SwapPreserve, else destroyed, but
+               preserved for OGLES3_CCT_BITMAP. Depth and stencil are always
+               undefined after a swap.
            OGLES3_CCT_PISTORM_ES_VERSION (ULONG): 20 for OpenGL ES 2.0, 30
                or 31 for OpenGL ES 3.1 (the default).
            OGLES3_CCT_GET_WIDTH, OGLES3_CCT_GET_HEIGHT (ULONG *): receive
@@ -495,6 +512,12 @@ ogles3.library/aglSwapBuffers                     ogles3.library/aglSwapBuffers
        with the next frame while the GPU renders this one. With
        OGLES3_CCT_VSYNC, waits for the vertical blank first.
 
+       Afterwards depth and stencil are undefined, and so is the colour
+       unless the context preserves it (OGLES3_CCT_PISTORM_SWAP_BEHAVIOR;
+       the default for OGLES3_CCT_BITMAP): clear it, or draw every pixel,
+       each frame. A glReadPixels() before the next frame's drawing reads
+       an undefined picture.
+
    SEE ALSO
        aglSetParams2()
 
@@ -521,6 +544,8 @@ ogles3.library/aglSetParams2                       ogles3.library/aglSetParams2
                The default framebuffer takes the window's inner size; the
                viewport and scissor stay as the program set them.
            OGLES3_CCT_VSYNC (BOOL): wait for the vertical blank or not.
+           OGLES3_CCT_PISTORM_SWAP_BEHAVIOR (ULONG): see
+               aglCreateContext2(); from the next aglSwapBuffers() on.
            OGLES3_CCT_GET_WIDTH, OGLES3_CCT_GET_HEIGHT (ULONG *): receive
                the surface size.
            OGLES3_CCT_PISTORM_GET_WINDOW (struct Window **): see

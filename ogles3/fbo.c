@@ -1165,7 +1165,9 @@ static BOOL discard_bits(struct OGLES3Context *ctx, const struct OGLES3Framebuff
  * mid-frame flush; its colour, discarded with no job open (a program's
  * frame start, after the swap), is not loaded by the next job: a frame that
  * draws every pixel saves the read of the whole picture into the tiles
- * (Doom 3 at 1920x1080: 8 MB a frame). Otherwise its colour is kept. */
+ * (Doom 3 at 1920x1080: 8 MB a frame). aglSwapBuffers does the same unless
+ * the context preserves its colour (frame.c, swap_preserve). Otherwise its
+ * colour is kept. */
 static void discard(struct OGLES3Context *ctx, struct OGLES3Framebuffer *fb, UBYTE bits)
 {
     if (!fb) { /* one D24S8 image: kept unless both go */
@@ -1983,6 +1985,11 @@ BOOL ogles2_fbo_write(struct OGLES3Context *ctx, int rt, int x, int y, int w, in
                     }
         ogles2_display_write(&ctx->display, (UWORD)x, (UWORD)y, (UWORD)w, (UWORD)h, rgba, row);
         FreeVec(rgba);
+        /* The next job loads what was written here: a colour discarded
+         * before (the swap's, frame.c, or the program's, discard above)
+         * is defined again (a frame that starts with this blit and then
+         * draws over it). */
+        ctx->default_discarded &= (UBYTE)~OGLES3_DISCARD_COLOR;
         return TRUE;
     }
     if (rt < 0 || rt >= OGLES3_MAX_DRAW_BUFFERS)

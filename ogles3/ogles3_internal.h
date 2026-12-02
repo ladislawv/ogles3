@@ -948,6 +948,8 @@ struct OGLES3Context
     UBYTE job_noload;               /* and those it does not load (discarded before it began) */
     UBYTE default_discarded;        /* the default framebuffer's colour discarded with no job open
                                      * (OGLES3_DISCARD_COLOR): its next job does not load it */
+    BOOL swap_preserve;             /* OGLES3_CCT_PISTORM_SWAP_BEHAVIOR: aglSwapBuffers keeps the colour;
+                                     * otherwise it discards it, as above (frame.c) */
     struct OGLES3VaoState *vao;     /* vao.c's (ES 3.0's vertex array objects), NULL until first used */
     struct OGLES3QueryState *query; /* query.c's (ES 3.0's query objects), NULL until first used */
     ULONG oq_addr;                  /* the active occlusion query's counter (0: none): job.c points new jobs at it */

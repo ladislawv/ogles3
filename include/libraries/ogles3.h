@@ -77,6 +77,22 @@ extern "C" {
  * the same version. Name and values provisional until release 2.0
  * (docs/GLES3_PLAN.md §3, §10). */
 #define OGLES3_CCT_PISTORM_ES_VERSION       (OGLES3_CCT_PISTORM_MIN + 6)
+/* ULONG (aglCreateContext2, aglSetParams2): what aglSwapBuffers leaves in
+ * the default framebuffer's colour, as EGL_SWAP_BEHAVIOR does for
+ * eglSwapBuffers (EGL's values, so a port can pass its EGL constants):
+ * OGLES3_SWAP_DESTROYED, the colour undefined (the next frame's first GPU
+ * job does not read the old picture back into the GPU: a program that does
+ * not clear each frame saves that read, 8 MB a frame at 1920x1080), or
+ * OGLES3_SWAP_PRESERVED, the picture kept for the next frame (a program that
+ * draws only part of the screen each frame over the last one). Without the
+ * tag, the environment variable OGLES3/SwapPreserve (1 or 0) decides, else
+ * destroyed, but preserved with OGLES3_CCT_BITMAP (the program may draw into
+ * its bitmap between frames). Depth and stencil are always undefined after
+ * a swap. Libraries 1.1 and older ignore the tag (and preserve). Any other
+ * value fails aglCreateContext2 with OGLES3_CCE_BAD_TAGS. */
+#define OGLES3_CCT_PISTORM_SWAP_BEHAVIOR    (OGLES3_CCT_PISTORM_MIN + 7)
+#define OGLES3_SWAP_PRESERVED               0x3094 /* EGL_BUFFER_PRESERVED */
+#define OGLES3_SWAP_DESTROYED               0x3095 /* EGL_BUFFER_DESTROYED */
 
 /* Error codes written to aglCreateContext2's *errcode. */
 #define OGLES3_CCE_OK              0

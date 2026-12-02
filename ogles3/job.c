@@ -15,6 +15,10 @@
  *    at the start of every tile and neither loaded nor stored (section 7.2:
  *    EGL leaves them undefined after a swap). This replaces PiStorm3D's
  *    depth_persist_seen heuristic and its one possibly corrupted frame.
+ *    Its colour is loaded unless the job clears it or it was discarded
+ *    before the job began: by the program (fbo.c), or by aglSwapBuffers
+ *    for a context that does not preserve it (EGL_BUFFER_DESTROYED, the
+ *    default: frame.c, context.c).
  *  - No intermediate passes yet: nothing draws in the first M1 step.
  *  - M6 overlap: a flush may return once the render is submitted, so the
  *    CPU builds the next job while the GPU renders (PiStorm3D's deferred
@@ -253,7 +257,7 @@ void ogles2_job_begin(struct OGLES3Context *ctx)
     if (ctx->draw_fb) {
         ctx->job_noload = ogles2_fbo_take_discarded(ctx->draw_fb);
     } else {
-        ctx->job_noload = ctx->default_discarded; /* its colour discarded since its last job (fbo.c) */
+        ctx->job_noload = ctx->default_discarded; /* its colour discarded since its last job (fbo.c, frame.c) */
         ctx->default_discarded = 0;
     }
     /* An object's job with several render targets (EXT_draw_buffers) or a
@@ -428,7 +432,7 @@ static void build_render(struct OGLES3Context *ctx, struct zs_save *store_zs)
     DoCommand(v, v3d_OP_TILE_COORDINATES_IMPLICIT);
     /* Probe Y: Flip Y on both, with the height it needs (Mesa's XML: "used
      * for y flip"). */
-    if (!clear_color && !(ctx->job_noload & OGLES3_DISCARD_COLOR)) /* discarded at the frame's start (fbo.c) */
+    if (!clear_color && !(ctx->job_noload & OGLES3_DISCARD_COLOR)) /* discarded at the frame's start (fbo.c, frame.c) */
         LoadTileBufferGeneral(v, v3d_RENDER_TARGET_0, V3D_MEMORY_FORMAT_RASTER, flip_y,
                               V3D_DECIMATE_MODE_SAMPLE_0, V3D_OUTPUT_IMAGE_FORMAT_RGBA8, FALSE, FALSE,
                               d->rb_swap, d->bprow, flip_y ? height : 0, d->base);

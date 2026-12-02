@@ -42,6 +42,7 @@ static BOOL known_tag(Tag t)
     case OGLES3_CCT_DEBUG_SHADER_LOG:
     case OGLES3_CCT_SHARE_WITH:
     case OGLES3_CCT_PISTORM_ES_VERSION:
+    case OGLES3_CCT_PISTORM_SWAP_BEHAVIOR:
         return TRUE;
     default:
         return FALSE;
@@ -88,6 +89,13 @@ struct OGLES3Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
     if (version < asked) {
         ogles2_log("aglCreateContext2: OpenGL ES %ld.%ld is not supported", asked / 10, asked % 10);
         why = OGLES3_CCE_UNSUPPORTED;
+        goto fail;
+    }
+    if ((t = FindTagItem(OGLES3_CCT_PISTORM_SWAP_BEHAVIOR, tags)) != 0 && t->ti_Data != OGLES3_SWAP_PRESERVED &&
+        t->ti_Data != OGLES3_SWAP_DESTROYED) {
+        ogles2_log("aglCreateContext2: OGLES3_CCT_PISTORM_SWAP_BEHAVIOR 0x%08lx is neither PRESERVED nor DESTROYED",
+                   t->ti_Data);
+        why = OGLES3_CCE_BAD_TAGS;
         goto fail;
     }
     if (with && !ogles2_context_valid(with)) {
@@ -206,6 +214,36 @@ struct OGLES3Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
             ctx->msaa = t->ti_Data >= 2;
         else if (GetVar((STRPTR) "OGLES3/MSAA", (STRPTR)var, sizeof(var), GVF_GLOBAL_ONLY) > 0)
             ctx->msaa = var[0] >= '2' && var[0] <= '9';
+        /* The colour after aglSwapBuffers (frame.c; EGL_SWAP_BEHAVIOR, whose
+         * initial value EGL leaves to the implementation): the tag, else
+         * ENV:OGLES3/SwapPreserve, else destroyed, as phone drivers' EGL
+         * gives it: the next frame's first job does not read the old
+         * picture back into the tiles (8 MB a frame at 1920x1080 for a
+         * program that never clears its colour, Quake III). Every display
+         * of the library's own is written by the GPU alone: a screen of its
+         * own and a window that is all of its screen show what the GPU
+         * stores (whatever else opens there is drawn over by the next frame
+         * anyway), and the window copy's bitmap is the library's, read only
+         * by the ClipBlit and written only by glBlitFramebuffer's CPU write,
+         * which takes the discard back (fbo.c, ogles2_fbo_write). An
+         * application's bitmap is the program's: it may draw into it between
+         * frames (text over the picture, a background under the next frame)
+         * and present it itself, so its picture is kept unless asked. */
+        {
+            const char *from;
+            if ((t = FindTagItem(OGLES3_CCT_PISTORM_SWAP_BEHAVIOR, tags)) != 0) {
+                ctx->swap_preserve = t->ti_Data == OGLES3_SWAP_PRESERVED;
+                from = "OGLES3_CCT_PISTORM_SWAP_BEHAVIOR";
+            } else if (GetVar((STRPTR) "OGLES3/SwapPreserve", (STRPTR)var, sizeof(var), GVF_GLOBAL_ONLY) > 0) {
+                ctx->swap_preserve = var[0] == '1';
+                from = "ENV:OGLES3/SwapPreserve";
+            } else {
+                ctx->swap_preserve = GetTagData(OGLES3_CCT_BITMAP, 0, tags) != 0;
+                from = ctx->swap_preserve ? "the default for an application's bitmap" : "the default";
+            }
+            ogles2_log("aglCreateContext2: the colour %s by aglSwapBuffers (%s)",
+                       (ULONG)(ctx->swap_preserve ? "preserved" : "destroyed"), (ULONG)from);
+        }
         ctx->v3d = ogles2_device_context_new((UWORD)ctx->width, (UWORD)ctx->height, v3d_depth, ctx->msaa);
         if (!ctx->v3d) {
             ogles2_display_close(&ctx->display);

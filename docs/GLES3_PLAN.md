@@ -1,5 +1,72 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
+**The colour undefined after aglSwapBuffers (2026-12-02, the developer's task; built and run on
+the A1200).** A program that does not clear its colour each frame (Quake III never
+does) made every frame's first job load the whole picture into the tiles: 8 MB a frame at
+1920x1080. Now a context has a swap behaviour, EGL's `EGL_SWAP_BEHAVIOR` (EGL 1.4, 3.5.6: "The
+initial value of EGL_SWAP_BEHAVIOR is chosen by the implementation"; 3.9.1: "The contents of
+ancillary buffers are always undefined after calling eglSwapBuffers. The contents of the color
+buffer are undefined if the value of the EGL_SWAP_BEHAVIOR attribute of surface is not
+EGL_BUFFER_PRESERVED"): destroyed, as phone drivers give it, or preserved. Destroyed, the swap
+marks the default framebuffer's colour discarded for its next job, as
+`glDiscardFramebufferEXT(GL_COLOR_EXT)` with no job open did (`frame.c`, `ctx->swap_preserve`;
+`default_discarded`, `job_noload`); a mid-frame flush keeps its colour and framebuffer objects are
+not touched. Chosen by `OGLES3_CCT_PISTORM_SWAP_BEHAVIOR` (aglCreateContext2, and aglSetParams2 from
+the next swap on; `OGLES3_SWAP_PRESERVED` 0x3094 and `OGLES3_SWAP_DESTROYED` 0x3095, EGL's values;
+another value is `OGLES3_CCE_BAD_TAGS`), else `ENV:OGLES3/SwapPreserve` 1 or 0 (as `OGLES3/MSAA`:
+for a program built without the tag), else destroyed, **but preserved for `OGLES3_CCT_BITMAP`**:
+an application's bitmap is the program's, which may draw into it between frames and presents it
+itself. The library's own displays are written by the GPU alone (a screen of its own and a window
+that is all of its screen show what the GPU stores; the window copy's bitmap is read only by the
+ClipBlit), with one exception: **glBlitFramebuffer into the default framebuffer writes the bitmap
+on the CPU and relied on the next job loading it**, so `ogles2_fbo_write` now takes the discard
+back (it was already wrong after a program's own discard). The log says which applies
+("aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)"). `ogles3.doc`
+(ENVIRONMENT, aglCreateContext2, aglSwapBuffers, aglSetParams2) and `<libraries/ogles3.h>` describe
+it. Tests: `m8_draw`'s `test_swap_behavior` (destroyed, a blit at a frame's start stays under that
+frame's first draw; preserved, a frame drawing one corner keeps the rest); `m1_clear`'s depth-only
+frame now asks for preserved (it asserted the old behaviour) and each kind then runs its default.
+`m6-5`'s Run-M1: `PROBE=`, `PRESERVE=`, `CLEAR=` (`r_clear`), `q3config.cfg` deleted before each
+run, and `Stuff:Quake3-GLES2` tried when `Q3DATA` has no game (the second A1200's drawer;
+amigent-ctl passes no `:` in a script's arguments).
+- **A1200 (2026-12-02, through amigent with this machine's own wrapper; the build in `LIBS:` for the
+  runs, the developer's own put back after):** `m8-5` 351/0 (`ogles2-m8-5-20261202-155628`), `m1-1`
+  59/0 (`ogles2-m1-1-20261202-155642`: the log names destroyed for the own window, the application
+  window and fullscreen, preserved for the bitmap). The control, the library without the blit
+  fix: `m8-5` 349/2, exactly the two new checks (`ogles2-m8-5-20261202-164103`: the blit's red lost
+  under the old picture's blue).
+- **Quake III (`m6-5`, renderergl2, timedemo `four`, 1920x1080, 400 frames, `SPEEDS=1`):**
+  destroyed 15.26 and 15.31 ms a frame (65.5, 65.3 fps; the warm-up 15.31), preserved
+  (`PRESERVE=1`) 16.64 and 16.54 ms (60.1, 60.5 fps): **1.3 ms a frame, 8% more frames**; the
+  render's own 7.40-7.45 ms against 8.48-8.50 (`ogles2-m6-5-20261202-163652`, `-163758`, `-163057`,
+  `-163202`). Probe C at job 256 (520 frames: 400 of them are only 238 jobs, the loading's
+  included): "discarded, not loaded" against "loaded" (`-163903`, `-163522`). The task's 67.4 and
+  72.2 fps (the game discarding at its frame start, `r_discardColor`) came from a build not in this
+  repository or the fork (`5e6a9ea` is the fork's head): not reproduced; the same gain, 7% there.
+- **Screenshots at frame 400:** destroyed against preserved differ in 392-661 pixels, two runs of
+  one setting in 305-350, all of them in the same five or six tiles of the top 64-pixel row
+  (text that changes with timing); no tile whole, as an unloaded tile would be. With `r_clear 1`
+  (the game clears every frame) 392 (`-163308`, `-163414`). Those two runs were slower, 19.97 and
+  21.49 ms: Quake III's clear comes with its depth mask off (left from its 2D drawing, likely), so
+  `clear_partial` draws it as a full-screen rectangle (render 11.5 and 13.0 ms against 7.4)
+  instead of the tile buffer's clear, and preserved loads the colour under it. A masked-off depth
+  bit could be dropped from a clear instead: not done (another change).
+- **Who would see a difference (the tests and ports here, read, not all run):** dEQP's GLES modules
+  never set `EGL_SWAP_BEHAVIOR` (only `modules/egl`'s preserving tests do, explicitly): they run
+  under each driver's default, destroyed on phones; the Amiga platform swaps in `postIterate`
+  between iterations (not run now: the developer's call). The test packages clear every frame or
+  use `OGLES3_CCT_BITMAP` (`m4_setbitmap`, `m5_fbo`, `m6_share`, `m7_copy`, `m8_draw`), but for
+  `m1_clear`'s check above. Quake III (renderergl2 here: no framebuffer objects on this port; and
+  renderer1 through gl4es) draws every pixel and never clears: the gain. Doom 3 clears every frame
+  (`r_clear 2`). The demos clear, or draw the whole window (Juggler MODERN, Boing Ocean's composite).
+  SDL says the back buffer is undefined after a present; its tests clear. glmark2 clears. gl4es
+  programs that draw into the front buffer or only part of the picture would show undefined
+  pixels where they did not draw: none among those run here; `ENV:OGLES3/SwapPreserve 1` for one.
+  **Recommendation: destroyed as the default** (nothing here needs preserved but an application's
+  bitmap, which keeps it).
+- Quake III's screenshots (`shot0000.tga`) stay out of git, as all screenshots: the results
+  folders hold the rest.
+
 **A dispatch copied back every storage buffer an earlier dispatch had bound (2026-11-21, found by
 the ES 3.2 demo Boing Sand, `C:\GitHub\ogles32demos\boingsand`).** `buffer.c`'s `storage_range`
 called `gpu_written` for each storage block of a dispatch, so a buffer with `cs_written` (any

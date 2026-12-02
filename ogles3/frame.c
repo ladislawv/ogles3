@@ -26,6 +26,13 @@ void ogles2_aglSwapBuffers(struct OGLES3Context *ctx)
     if (ctx->display.vsync && (ctx->display.own_screen || ctx->display.direct))
         ogles2_display_wait_refresh(&ctx->display);
     ogles2_job_flush(ctx, TRUE);
+    /* EGL_BUFFER_DESTROYED (context.c, swap_preserve): the next frame's
+     * first job of the default framebuffer does not load the colour, as
+     * after glDiscardFramebufferEXT(GL_COLOR_EXT) with no job open (fbo.c,
+     * discard). A flush within that frame keeps what it drew; framebuffer
+     * objects are not touched. */
+    if (!ctx->swap_preserve)
+        ctx->default_discarded |= OGLES3_DISCARD_COLOR;
     ogles2_display_wait_done(&ctx->display);
     t0 = ogles2_clock_us();
     ogles2_display_present(&ctx->display);
@@ -630,6 +637,17 @@ void ogles2_aglSetParams2(struct OGLES3Context *ctx, struct TagItem *tags)
             if (t->ti_Data)
                 *(struct Window **)t->ti_Data =
                     ctx->display.input_window ? ctx->display.input_window : ctx->display.window;
+            break;
+        case OGLES3_CCT_PISTORM_SWAP_BEHAVIOR:
+            /* From the next aglSwapBuffers on (eglSurfaceAttrib's rule); a
+             * discard already made by the last one stays. */
+            if (t->ti_Data == OGLES3_SWAP_PRESERVED || t->ti_Data == OGLES3_SWAP_DESTROYED) {
+                ctx->swap_preserve = t->ti_Data == OGLES3_SWAP_PRESERVED;
+                ogles2_log("aglSetParams2: the colour %s by aglSwapBuffers",
+                           (ULONG)(ctx->swap_preserve ? "preserved" : "destroyed"));
+            } else {
+                ogles2_log("aglSetParams2: OGLES3_CCT_PISTORM_SWAP_BEHAVIOR 0x%08lx ignored", t->ti_Data);
+            }
             break;
         default:
             /* Retargeting and resizing come later in M1. */

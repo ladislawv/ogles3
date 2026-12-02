@@ -2174,6 +2174,64 @@ static void test_blit(void)
     glDeleteProgram(p);
 }
 
+/* What aglSwapBuffers leaves in the default framebuffer's colour
+ * (OGLES3_CCT_PISTORM_SWAP_BEHAVIOR, set here with aglSetParams2; this
+ * test's bitmap context preserves it unless asked). Destroyed: a frame that
+ * starts with glBlitFramebuffer into the default framebuffer and then draws
+ * over part of it keeps the blit where the draw does not reach (the blit's
+ * CPU write takes the swap's discard back, fbo.c). Preserved: a frame that
+ * draws only into a corner keeps the rest of the last picture. */
+static void test_swap_behavior(void)
+{
+    static const GLfloat red[4] = { 1, 0, 0, 1 }, green[4] = { 0, 1, 0, 1 }, blue[4] = { 0, 0, 1, 1 };
+    static const GLint iv[4] = { 0, 0, 0, 0 };
+    static const GLuint uv[4] = { 0, 0, 0, 0 };
+    GLuint p = program("es3rt"), fb, t;
+    if (!p) {
+        check(0, "swap behaviour: es3rt links");
+        return;
+    }
+    glGenFramebuffers(1, &fb);
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 64, 64);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    glViewport(0, 0, 64, 64);
+    rt_uniforms(p, red, iv, uv, 0.0f);
+    draw_cover(p);                                   /* the object all red */
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glClearColor(0, 0, 1, 1);
+    glClear(GL_COLOR_BUFFER_BIT);                    /* the picture blue */
+    aglSetParamsTags2(OGLES3_CCT_PISTORM_SWAP_BEHAVIOR, OGLES3_SWAP_DESTROYED, TAG_DONE);
+    aglSwapBuffers();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
+    glBlitFramebuffer(0, 0, 64, 64, 0, 0, 64, 64, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 16, 16);
+    rt_uniforms(p, green, iv, uv, 0.0f);
+    draw_cover(p);                                   /* green into the corner */
+    glDisable(GL_SCISSOR_TEST);
+    check(pixel_is(8, 8, 0, 255, 0, 255, 0) && pixel_is(40, 40, 255, 0, 0, 255, 0) && glGetError() == GL_NO_ERROR,
+          "swap behaviour: destroyed, a blit at the frame's start stays under the frame's first draw");
+    aglSetParamsTags2(OGLES3_CCT_PISTORM_SWAP_BEHAVIOR, OGLES3_SWAP_PRESERVED, TAG_DONE);
+    aglSwapBuffers();
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(48, 48, 16, 16);
+    rt_uniforms(p, blue, iv, uv, 0.0f);
+    draw_cover(p);                                   /* blue into the far corner only */
+    glDisable(GL_SCISSOR_TEST);
+    check(pixel_is(56, 56, 0, 0, 255, 255, 0) && pixel_is(40, 40, 255, 0, 0, 255, 0) &&
+              pixel_is(8, 8, 0, 255, 0, 255, 0) && glGetError() == GL_NO_ERROR,
+          "swap behaviour: preserved, a frame drawing one corner keeps the last picture");
+    aglSwapBuffers();
+    glClearColor(0, 0, 0, 0);
+    glDeleteFramebuffers(1, &fb);
+    glDeleteTextures(1, &t);
+    glDeleteProgram(p);
+}
+
 /* Multisampled renderbuffers (GLES3 plan stage C item 2): an RGBA8 and a
  * D24S8 one of 4 samples, a triangle's diagonal edge drawn into them, then
  * resolved by glBlitFramebuffer into a texture: inside red, outside the
@@ -4171,6 +4229,7 @@ int main(void)
     test_rt_mixed_clears();
     test_framebuffers();
     test_blit();
+    test_swap_behavior();
     test_depth32f_texture();
     test_rb_resize();
     test_copy3d();
