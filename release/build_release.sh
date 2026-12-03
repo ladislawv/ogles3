@@ -224,6 +224,7 @@ cp "$BF"/shaders/* "$R/Examples/shaders/"
 text "$BF/BoingFluidStorm.looks" "$R/Examples/BoingFluidStorm.looks"
 text "$BF/ReadMe.txt" "$R/Examples/BoingFluidStorm.txt"
 text "$BF/LICENSE.txt" "$R/Examples/BoingFluidStorm-LICENSE.txt"
+cp "$BF/BoingFluidStorm.info" "$R/Examples/BoingFluidStorm.info"
 mkdir -p "$W/sdk-vbcc" && cp -r "$R/SDK/." "$W/sdk-vbcc/"
 PATH=$VBCC/bin:$PATH VBCC=$VBCC make -C "$W/sdk-vbcc/examples" vbcc \
     VC="$VBCC/bin/vc +aos68k" VCFLAGS="-c99 -cpu=68020 -fpu=68881 -O1 -I$TC/m68k-amigaos/ndk-include" \
