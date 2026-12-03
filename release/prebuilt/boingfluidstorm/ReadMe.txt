@@ -100,8 +100,9 @@ If it does not start, T:ogles3.log says why.
 
 Licence
 -------
-Copyright (c) 2026 Ladislav Vojnic (ladislawv). Free to use and to pass on,
-with credit, under Creative Commons BY-NC-ND 4.0: not for commercial use,
-and no modified versions. A program only: the source is not distributed.
+Copyright (c) 2026 Ladislav Vojnic (ladislawv), Aleksandar Vojnic
+(R-Typer). Free to use and to pass on, with credit, under Creative Commons
+BY-NC-ND 4.0: not for commercial use, and no modified versions. A program
+only: the source is not distributed.
 The details, and the notices of what is linked into it: LICENSE.txt
 (BoingFluidStorm-LICENSE.txt in the ogles3 release's Examples drawer).

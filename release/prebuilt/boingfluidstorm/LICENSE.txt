@@ -1,7 +1,7 @@
 Boing Fluid Storm
 ================
 
-Copyright (c) 2026 Ladislav Vojnic (ladislawv)
+Copyright (c) 2026 Ladislav Vojnic (ladislawv), Aleksandar Vojnic (R-Typer)
 
 Boing Fluid Storm (the program BoingFluidStorm, its compiled shaders in
 shaders/, BoingFluidStorm.looks and this documentation) is licensed under the
@@ -28,7 +28,7 @@ In short -- the legal text above is what binds, not this summary:
   No warranty: it is provided as is, without any warranty; the licensor is
   not liable for any damages arising from its use.
 
-For uses the licence does not allow, ask the author.
+For uses the licence does not allow, ask the authors.
 
 Boing Fluid Storm is distributed as a program only: its source code is not
 part of this distribution.

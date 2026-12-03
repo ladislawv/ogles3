@@ -79,7 +79,8 @@ keeps its own. The licence decision is D6 in docs/DEVELOPMENT_PLAN.md
    Examples drawer as programs only, without their source, under their own
    licences.
    - release/prebuilt/boingfluidstorm/: Boing Fluid Storm, Copyright (c) 2026
-     Ladislav Vojnic, under Creative Commons BY-NC-ND 4.0 (free to use and
+     Ladislav Vojnic and Aleksandar Vojnic, under Creative Commons
+     BY-NC-ND 4.0 (free to use and
      redistribute with credit; no commercial use; no modified versions): its
      LICENSE.txt, shipped as Examples/BoingFluidStorm-LICENSE.txt. Not MIT,
      and not covered by sections 1 to 4.
