@@ -258,6 +258,15 @@ Examples/shaders/: they run without the compiler.
       ES 2.0 way.
       Keys and options: Examples/juggler-ogles3.txt
 
+  BoingFluidStorm
+      Boing Fluid Storm, OpenGL ES 3.1 with geometry shaders: fire and
+      smoke as a real 3D fluid simulated by compute shaders every frame,
+      with the bouncing ball pushing through it, sparks and dots carried
+      by the flow, and looks that blend into one another by themselves.
+      F1 lists the keys. A program only, without its source, under its
+      own licence (Examples/BoingFluidStorm-LICENSE.txt).
+      Keys and options: Examples/BoingFluidStorm.txt
+
 
 10. Logging
 -----------
@@ -334,7 +343,9 @@ shaders.
 ogles3.library incorporates PiStorm3D's V3D backend and is distributed
 under the Hyperion MiniGL Open Source License
 (licences/License_MiniGL_Library.txt): for AmigaOS only, with the source
-published. The import library, headers, examples and OGLES3Log are MIT.
+published. The import library, headers, examples and OGLES3Log are MIT,
+except Boing Fluid Storm (Creative Commons BY-NC-ND 4.0:
+Examples/BoingFluidStorm-LICENSE.txt).
 v3dglslc3 is Mesa (MIT; licences/Mesa/). LICENSE lists every part.
 
 
