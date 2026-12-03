@@ -215,10 +215,6 @@ make -C "$W/sdk/examples/juggler-ogles3" CC="$TC/bin/m68k-amigaos-gcc" >> "$W/ex
 $TC/bin/m68k-amigaos-strip -o "$R/Examples/juggler-ogles3" "$W/sdk/examples/juggler-ogles3/juggler-ogles3" &&
     chmod 755 "$R/Examples/juggler-ogles3"
 text "$J3/ReadMe.txt" "$R/Examples/juggler-ogles3.txt"
-# their Workbench icons (release/icons: the screens they draw, on a monitor)
-for p in boing2026-ogles3 boingocean-ogles3 boingswarm-ogles3 juggler-ogles3; do
-    cp "$HERE/icons/$p.info" "$R/Examples/$p.info"
-done
 # Boing Fluid Storm: prebuilt, the program only (release/prebuilt/boingfluidstorm:
 # its own licence, CC BY-NC-ND 4.0, LICENSE item 5): copied, not built. Its
 # shaders go in with the others' (named by hash: they cannot collide).
@@ -228,7 +224,9 @@ cp "$BF"/shaders/* "$R/Examples/shaders/"
 text "$BF/BoingFluidStorm.looks" "$R/Examples/BoingFluidStorm.looks"
 text "$BF/ReadMe.txt" "$R/Examples/BoingFluidStorm.txt"
 text "$BF/LICENSE.txt" "$R/Examples/BoingFluidStorm-LICENSE.txt"
-cp "$BF/BoingFluidStorm.info" "$R/Examples/BoingFluidStorm.info"
+# Workbench icons, drawn by make_icons.py (the programs', their texts', the drawer's)
+python3 "$HERE/make_icons.py" examples "$R/Examples"
+python3 "$HERE/make_icons.py" drawer "$R" Examples
 mkdir -p "$W/sdk-vbcc" && cp -r "$R/SDK/." "$W/sdk-vbcc/"
 PATH=$VBCC/bin:$PATH VBCC=$VBCC make -C "$W/sdk-vbcc/examples" vbcc \
     VC="$VBCC/bin/vc +aos68k" VCFLAGS="-c99 -cpu=68020 -fpu=68881 -O1 -I$TC/m68k-amigaos/ndk-include" \
