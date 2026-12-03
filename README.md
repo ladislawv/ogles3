@@ -67,7 +67,7 @@ once, and programs written for ogles2 keep using it.
 
 ## The demos
 
-Four demos made for OpenGL ES 3 come with the library (and in `ogles3-1.0.3-demos.zip`):
+Five demos made for OpenGL ES 3 come with the library (and in `ogles3-1.0.3-demos.zip`):
 
 - **Juggler RT**: Eric Graham's 1987 Juggler ray traced in real time. In 1987 one picture took
   his Amiga about an hour; here compute shaders trace every pixel of every frame, with shadows
@@ -78,10 +78,14 @@ Four demos made for OpenGL ES 3 come with the library (and in `ogles3-1.0.3-demo
 - **Boing 2026**: the ball dives into a pool with real waves; caustics shimmer underwater and on
   the walls.
 - **Boing Ocean**: the ball floats on an HDR sea with clouds and sun glints.
+- **Boing Fluid Storm**: fire and smoke as a real 3D fluid, simulated every frame by compute
+  shaders, with the ball bouncing through it, sparks carried by the flow and trails drawn by
+  geometry shaders. A program only, by Ladislav and Aleksandar Vojnic, free to use and pass on
+  under CC BY-NC-ND 4.0 (`release/prebuilt/boingfluidstorm`).
 
 Compute shaders are what make them possible: general programs on the GPU, not only for drawing
 pixels. Physics, particles, animation and ray tracing run on the V3D in parallel, leaving the 68k
-free. Each demo also has its ES 2.0 way (key E) to compare.
+free. The first four also have their ES 2.0 way (key E) to compare.
 
 ## What it opens up
 
@@ -98,9 +102,10 @@ code.
 
 | Archive | For | Contents |
 |---|---|---|
-| `ogles3-1.0.3.lha` | users | the library, the shader compiler, `Install-ogles3`, `OGLES3Log`, eight examples |
+| `ogles3-1.0.3.lha` | users | the library, the shader compiler, `Install-ogles3`, `OGLES3Log`, nine examples |
 | `ogles3-1.0.3-sdk.lha` | Amiga programmers | the same plus the SDK: headers, import libraries for GCC and vbcc, the autodoc `ogles3.doc`, the guide `GettingStarted.txt`, example sources |
 | `ogles3-1.0.3-sdk.zip` | cross-development on a PC | the SDK alone |
+| `ogles3-1.0.3-demos.zip` | trying it out | the five demos, ready to run from their drawer: the library beside them in `libs/`, their shaders, Workbench icons |
 | `ogles3-1.0.3-sdl.lha` / `.zip` | SDL programmers | SDL2 and SDL3 with the ogles3 backend, the MiniGL SDK SDL links, two examples; unpacks over the SDK |
 
 The current archives are in [`release/dist/`](release/dist/). ogles2.library 1.3's are in [its repository](https://github.com/ladislawv/ogles2).
