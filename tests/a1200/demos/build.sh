@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fills the ogles2-demos package directory ($1): the release's demos archive
-# (release/dist/ogles3-<release>-demos.zip, made by hand: docs/GLES3_PLAN.md)
+# (release/dist/ogles3-<release>-demos.zip, made by release/build_release.sh)
 # unpacked as a user unpacks it, its libs/ogles3.library included, so that
 # Run-M1 checks the archive itself. Called by ../build_package.sh.
 set -eu
