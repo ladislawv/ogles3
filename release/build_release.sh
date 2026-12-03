@@ -215,6 +215,10 @@ make -C "$W/sdk/examples/juggler-ogles3" CC="$TC/bin/m68k-amigaos-gcc" >> "$W/ex
 $TC/bin/m68k-amigaos-strip -o "$R/Examples/juggler-ogles3" "$W/sdk/examples/juggler-ogles3/juggler-ogles3" &&
     chmod 755 "$R/Examples/juggler-ogles3"
 text "$J3/ReadMe.txt" "$R/Examples/juggler-ogles3.txt"
+# their Workbench icons (release/icons: the screens they draw, on a monitor)
+for p in boing2026-ogles3 boingocean-ogles3 boingswarm-ogles3 juggler-ogles3; do
+    cp "$HERE/icons/$p.info" "$R/Examples/$p.info"
+done
 # Boing Fluid Storm: prebuilt, the program only (release/prebuilt/boingfluidstorm:
 # its own licence, CC BY-NC-ND 4.0, LICENSE item 5): copied, not built. Its
 # shaders go in with the others' (named by hash: they cannot collide).
