@@ -1,5 +1,18 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
+**Next: screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
+developer, not begun).** Optional double and triple buffering on the library's own screen and in a
+window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
+buffer's speed: `OGLES3_CCT_PISTORM_BUFFERS` 2 or 3, `ENV:OGLES3/Buffers` 1, 2, 3 or `auto` (one
+buffer, three once the renders are long). The plan, with the differences to ogles2 (above all
+`glBlitFramebuffer` into the screen, a CPU write outside any job, and `ogles2_log_hold`), the five
+steps and the tests, is in ogles2pi3 (branch `ogles2pi3-beta`), `docs/DEVELOPMENT_PLAN.md` §13,
+"Plan: the same for ogles3"; how it works and what was measured in its §7.2, from "Page flipping
+revisited" on. The code to port is ogles2pi3's `bb31837`. Decided: one buffer stays the default
+(`auto` as the default later, in both libraries together); release 1.0.3 with the library still 1.1
+and `v3dglslc3` unchanged, as 1.0.2; test builds may go into the A1200's `LIBS:`, the installed
+library kept beside them.
+
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated
 02.12.2026 (765,480 bytes, `$VER: ogles3.library 1.1 (02.12.2026)`), as 1.0.1's rebuild of
