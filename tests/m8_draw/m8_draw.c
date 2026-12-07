@@ -4382,12 +4382,15 @@ static void test_screen(ULONG mode, int n, int keep)
 }
 
 /* ENV:OGLES3/Buffers auto (the variable put back after; Pi 4 with
- * VideoCore.card 2.0, elsewhere auto keeps one buffer): frames that draw a
- * little leave the screen's one bitmap on display; frames of only a small
- * glBlitFramebuffer, which have no long render, bring three buffers too, the
- * CPU writing into the picture on display otherwise. The colour preserved:
- * every blit's square is there at the end, those before the switch too. */
-static void test_screen_auto(ULONG mode)
+ * VideoCore.card 2.0, elsewhere auto keeps one buffer). With vsync: frames
+ * that draw a little leave the screen's one bitmap on display, however slow
+ * the program; frames of only a small glBlitFramebuffer, which have no long
+ * render, bring three buffers too, the CPU writing into the picture on
+ * display otherwise. The colour preserved: every blit's square is there at
+ * the end, those before the switch too. Without vsync (m6_vsync's way 11 has
+ * the frames faster than the refresh, which keep one buffer): the same slow
+ * frames that draw a little bring three buffers. */
+static void test_screen_auto(ULONG mode, int vsync)
 {
     static const GLfloat red[4] = { 1, 0, 0, 1 };
     static const GLint iv[4] = { 0, 0, 0, 0 };
@@ -4402,6 +4405,7 @@ static void test_screen_auto(ULONG mode)
     scr_win = 0;
     SetVar((STRPTR) "OGLES3/Buffers", (STRPTR) "auto", 4, GVF_GLOBAL_ONLY);
     ctx = aglCreateContextTags2(&e, OGLES3_CCT_MODEID, mode, OGLES3_CCT_PISTORM_ES_VERSION, 30,
+                                OGLES3_CCT_VSYNC, (ULONG)(vsync ? TRUE : FALSE),
                                 OGLES3_CCT_PISTORM_SWAP_BEHAVIOR, OGLES3_SWAP_PRESERVED,
                                 OGLES3_CCT_PISTORM_GET_WINDOW, (ULONG)&scr_win, TAG_DONE);
     if (had >= 0)
@@ -4434,6 +4438,16 @@ static void test_screen_auto(ULONG mode)
         aglSwapBuffers();
         Delay(2); /* a flip would have landed */
         ok = scr_win->WScreen->ViewPort.RasInfo->BitMap == one && ok;
+    }
+    if (!vsync) {
+        check(!ok && glGetError() == GL_NO_ERROR,
+              "screen, auto, no vsync: frames over a refresh with short renders bring three buffers");
+        check(shown_is(10, 10, 0, 0, 255), "screen, auto, no vsync: the picture after the switch");
+        glDeleteFramebuffers(1, &fb);
+        glDeleteTextures(1, &t);
+        glDeleteProgram(p);
+        aglDestroyContext(ctx);
+        return;
     }
     check(ok && glGetError() == GL_NO_ERROR, "screen, auto: light frames stay on one buffer");
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
@@ -4473,7 +4487,8 @@ static void test_screens(void)
         for (n = 1; n <= 3; n++)
             for (keep = 1; keep >= 0; keep--)
                 test_screen(mode, n, keep);
-        test_screen_auto(mode);
+        test_screen_auto(mode, 1);
+        test_screen_auto(mode, 0);
     }
     CloseLibrary(CyberGfxBase);
 }

@@ -1,7 +1,7 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
 **Next: screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
-developer; steps 1 to 3 of 5 built and run the same day; step 4, regression and speed, next).** Optional double
+developer; steps 1 to 4 of 5 done the same day; step 5, the texts and the release, next).** Optional double
 and triple buffering on the library's own screen and in a window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
 buffer's speed: `OGLES3_CCT_PISTORM_BUFFERS` 2 or 3, `ENV:OGLES3/Buffers` 1, 2, 3 or `auto` (one
 buffer, three once the renders are long). The plan, with the differences to ogles2 (above all
@@ -78,7 +78,58 @@ the switch took 16 ms (25 ms in `m8-5`). **`m8-5`, sync build: 384/0** (`ogles2-
 with `m8_draw`'s new `test_screen_auto`: light frames keep the one bitmap, frames of only a blit have
 another on display from the 18th on, all 40 blits kept. The control, step 2's library, fails the
 blits' switch alone (`-150640`, 383/1). Not run: the cases where `auto` keeps one buffer for want of
-the card, gic400 or the task, and `auto` in a game (Quake III, step 4).
+the card, gic400 or the task.
+**Step 4, regression and speed (2026-12-07, done: no check lost, three buffers within 3 % of one under
+60 fps, no tearing seen; stock VideoCore.card 2.0 `99455de`; Quake III with step 3's library, the rest
+with the rule added below):**
+- **Quake III** (`m6-5`, 1920x1080, the whole timedemo `four`, 1,260 frames; `Run-M1` now also finds
+  the game in `Stuff:Quake3-GLES3`), two runs each in turn: 1.0.2 47.8 fps, one buffer 47.7 and 47.8,
+  three 44.9, `auto` 44.7 (it switched at its first four looks; the switch 106 ms, once); with 4x
+  antialiasing one 43.1 (one run; the other, 37.1, has a single frame of 3.5 s, its cause not looked
+  into), three 41.6, `auto` 41.4. So one buffer is as fast as 1.0.2 in a game, whatever `m6_vsync`
+  shows with vsync off (step 1's open point).
+- **Three buffers' 6 % are the refresh's limit:** frame by frame (`SPEEDS=1`,
+  `ogles2-m6-5-20261207-155044`, `-155259` one, `-155151`, `-155406` three), in groups of ten, 89 % of
+  the added time is in the 520 frames that one buffer draws faster than 60 fps (13.5 ms, three 16.4).
+  In the other 740 three are **1.0 % slower**, within the 3 %. A perfect queue of three buffers fed
+  with one buffer's times gives +6.9 % in all, measured +6.7 %.
+- **The developer watching Boing 2026 full screen at 1280x720 (2026-12-07), 30 s each, one and three
+  in turn, twice: tearing with one buffer both times, none with three**; 36.2 fps against 35.9. Boing
+  Ocean 21.0 against 20.9.
+- **The demos against 1.0.2**, 300 frames, two runs each (`ogles2-demos-20261207-163949-fullscreen`),
+  fps with 1.0.2, one buffer, three, `auto`: Boing 2026 at 1280x720 35.9, 35.9, 35.6, 35.5; at 640x480
+  35.9, 35.8, 35.6, 35.5; Boing Ocean 21.0, 21.0, 20.9, 20.8; at 640x480 53.2, 53.1, 52.7, 52.4. Three
+  cost 1 % at most, `auto` 1.4 % with its switch.
+- **The GLES2 regression set and `m8-5`**, with `ENV:OGLES3/Buffers` 1 and 3 (`-163345` to `-163810`):
+  `m5-1` 257, `m6-6` 391, `m6-8` 121, `m6-10` 210, `m7-2` 66, `m7-3` 105, `m7-4` 129, the corpus `m2-5`
+  0 failed, `m8-5` 386. Only `m8-5` has screens of its own; the others' windows and bitmaps ignore the
+  setting. In the first pass `m5-1` and `m6-6` failed "destroy returns the memory" (27.9 MB): with the
+  test shaders not yet in `T:` the compiler starts inside the check and stays loaded. 1.0.2 fails it
+  the same way, and both libraries pass with the shaders there.
+- **dEQP-GLES3 `fbo` full screen**, 2,075 cases, three buffers (`ogles2-m8-2-20261207-164800`) and one
+  (`-165535`): 2,025 passed, 6 quality warnings, 44 not supported, none failed, every case the same in
+  both.
+- **`auto` missed the demos, one rule more (2026-12-07, the developer's decision; ogles2pi3 has the
+  same gap, not changed there):** it timed only the render of the screen, and Boing 2026 and Boing
+  Ocean draw their long passes into textures and end with a short one, so it kept one buffer ("0 of 75
+  frames looked at") though that tears. Now, without vsync, a frame longer than a refresh counts as a
+  look that found the render running (`ogles2_display_auto_look`, `frame_us`); faster ones keep one
+  buffer, and with vsync the screen's render starts at the refresh, so the old rule stays. Normal build
+  781,168 bytes (sync 781,308). `m8-5` **386/0** (`ogles2-m8-5-20261207-162514`; `test_screen_auto` now
+  with vsync, and without it two new checks), `m6-9` 4/0 (`-162411`: light frames 2,117 fps still on one
+  buffer). Both demos switch at their first four looks, in 45 ms. **The developer watching Boing 2026
+  at 1280x720, 30 s each: `auto` (35.7 fps) no tearing, twice; one buffer (36.1) tears; `auto` with
+  vsync (one buffer kept, 30.0) no tearing.**
+- **A program that leaves `ogles3.library` open keeps the old build in memory**, whatever is put into
+  `LIBS:` (FBNeo, played during a first regression batch, left it open once a game, it seems; `Avail
+  FLUSH` could not remove it until a reboot). A log that does not begin with "ogles3.library 1.1 init"
+  after a flush shows it. That batch's runs (`-1556*` to `-1612*`) are not used.
+- **The patched VideoCore.card is left out (the developer's decision, 2026-12-07):** it needs the
+  card replaced and two reboots; ogles2pi3 measured the same flips on both cards.
+- dEQP-GLES3 can now run on a screen of its own, where the buffers apply (it drew only in a Workbench
+  window): `m8-2`'s `FULLSCREEN=1`, `--deqp-visibility=fullscreen` (`ports/deqp/src`).
+- For step 5: the log's "screen buffer 1 at ..., NOT in memory the GPU reaches" is wrong. The screen's
+  own bitmap is in the card's memory, not in the device tree's RAM, and the GPU does write there.
 
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated

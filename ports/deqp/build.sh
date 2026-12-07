@@ -45,6 +45,7 @@ if [ "$C3" = 1 ]; then
     ln -sfn "$C3_SDK" "$HOME/.core3-sdk"
 fi
 TC16=${TC16:-$HOME/amiga-gcc162-install}
+TC=${TC:-$HOME/amiga-gcc-install} # GCC 6.5: its CyberGraphX headers, which TC16 has not
 J=${J:-8}
 CTS_URL=${CTS_URL:-https://github.com/KhronosGroup/VK-GL-CTS.git}
 CTS_TAG=opengl-es-cts-3.2.14.1
@@ -138,7 +139,7 @@ if [ "$C3" = 1 ]; then
 fi
 FLAGS="-O2 -mcpu=68020 -m68881 -noixemul -fno-strict-aliasing"
 CXXFLAGS="-std=gnu++17 $FLAGS $DEFS $INC"
-CFLAGS="-std=gnu99 $FLAGS $DEFS $INC -DZ_HAVE_UNISTD_H"
+CFLAGS="-std=gnu99 $FLAGS $DEFS $INC -DZ_HAVE_UNISTD_H -idirafter $TC/m68k-amigaos/include"
 
 # Sources, relative to $ROOT: a directory, then files in it (as the CTS's
 # CMakeLists.txt files list them); a directory may take several lines.

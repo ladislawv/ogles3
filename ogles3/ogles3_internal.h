@@ -809,8 +809,8 @@ struct OGLES3Display
      * the screen take too long for it, then three. au_on: one buffer, every
      * fourth frame's render looked at by the flip task au_limit us after its
      * start; the last eight looks (a bit set: still running), all looks and
-     * those still running. A frame with a blit into the screen (au_blit)
-     * counts as still running. */
+     * those still running. A frame with a blit into the screen (au_blit), or
+     * without vsync one longer than a refresh, counts as still running. */
     BOOL sb_auto, au_on, au_blit;
     UBYTE au_count;
     volatile UBYTE au_seen;
@@ -1121,9 +1121,10 @@ void ogles2_display_clean(struct OGLES3Display *d);
 void ogles2_display_buffers_off(struct OGLES3Display *d);
 void ogles2_display_buffers_on(struct OGLES3Display *d);
 /* ENV:OGLES3/Buffers auto, in aglSwapBuffers while au_on: a look at the
- * frame now and then (running: its render of the screen, by frame number);
+ * frame now and then (running: its render of the screen, by frame number;
+ * frame_us: since the last swap, 0 at the first);
  * TRUE: the switch to three buffers is due, made with the render done. */
-BOOL ogles2_display_auto_look(struct OGLES3Display *d, BOOL running, UBYTE frame);
+BOOL ogles2_display_auto_look(struct OGLES3Display *d, BOOL running, UBYTE frame, ULONG frame_us);
 void ogles2_display_auto_switch(struct OGLES3Display *d, BOOL preserve);
 /* glReadPixels: w x h pixels from (x, y) (GL's origin, the bottom-left),
  * clipped by the caller, as RGBA bytes, bottom row first, `stride` apart. */

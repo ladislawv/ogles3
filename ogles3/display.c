@@ -1067,7 +1067,7 @@ static void auto_stop(struct OGLES3Display *d)
         return;
     flip_task_stop(d);
     d->au_on = FALSE;
-    ogles2_log("display: buffers auto: one buffer kept (%lu of %lu frames looked at rendered over %lu us or blitted)", d->au_over,
+    ogles2_log("display: buffers auto: one buffer kept (%lu of %lu frames looked at too long for it; renders over %lu us are)", d->au_over,
                d->au_looks, d->au_limit);
 }
 
@@ -1371,12 +1371,17 @@ void ogles2_display_buffers_on(struct OGLES3Display *d)
  * frame number) given to the task to look at; TRUE: switch now, half of the
  * last eight looks found the render still running. A frame blitted into the
  * screen (glBlitFramebuffer) counts as such a look: the CPU wrote into the
- * picture on display, however short the frame's renders were. The task is
- * idle then, so au_seen is this task's to change. */
-BOOL ogles2_display_auto_look(struct OGLES3Display *d, BOOL running, UBYTE frame)
+ * picture on display, however short the frame's renders were. So does,
+ * without vsync, a frame longer than a refresh (frame_us since the last
+ * swap): its render of the screen may be short, the long ones into textures
+ * (Boing 2026), but it starts anywhere in the scan and tears; with vsync it
+ * starts at the refresh, ahead of the scan. Frames faster than the refresh
+ * keep one buffer, which three would hold to it. The task is idle then, so
+ * au_seen is this task's to change. */
+BOOL ogles2_display_auto_look(struct OGLES3Display *d, BOOL running, UBYTE frame, ULONG frame_us)
 {
     UBYTE s = d->au_seen;
-    BOOL blit = d->au_blit;
+    BOOL over = d->au_blit || (!d->vsync && frame_us > (d->vs_state > 0 ? d->vs_period : 16667));
     int n = 0;
     d->au_blit = FALSE;
     for (; s; s = (UBYTE)(s & (s - 1)))
@@ -1385,7 +1390,7 @@ BOOL ogles2_display_auto_look(struct OGLES3Display *d, BOOL running, UBYTE frame
         return TRUE;
     if ((++d->au_count & 3) || d->fl_count || d->fl_busy)
         return FALSE;
-    if (blit) {
+    if (over) {
         d->au_seen = (UBYTE)(d->au_seen << 1 | 1);
         d->au_over++;
         d->au_looks++;
@@ -1412,8 +1417,8 @@ void ogles2_display_auto_switch(struct OGLES3Display *d, BOOL preserve)
         if (!sleep_us(1000))
             Delay(1);
     d->au_on = FALSE;
-    ogles2_log("display: buffers auto: three from now on (renders over %lu us, 3/4 of a refresh, or blits into "
-               "the screen: %lu of the %lu frames looked at)",
+    ogles2_log("display: buffers auto: three from now on (renders over %lu us, 3/4 of a refresh, blits into "
+               "the screen, or without vsync frames over a refresh: %lu of the %lu looked at)",
                d->au_limit, d->au_over, d->au_looks);
     if (!make_buffers(d)) {
         flip_task_stop(d);
