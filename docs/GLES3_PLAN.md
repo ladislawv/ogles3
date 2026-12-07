@@ -1,7 +1,7 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
 **Next: screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
-developer, not begun).** Optional double and triple buffering on the library's own screen and in a
+developer; step 1 of 5 built and run the same day; step 2 next).** Optional double and triple buffering on the library's own screen and in a
 window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
 buffer's speed: `OGLES3_CCT_PISTORM_BUFFERS` 2 or 3, `ENV:OGLES3/Buffers` 1, 2, 3 or `auto` (one
 buffer, three once the renders are long). The plan, with the differences to ogles2 (above all
@@ -12,6 +12,33 @@ revisited" on. The code to port is ogles2pi3's `bb31837`. Decided: one buffer st
 (`auto` as the default later, in both libraries together); release 1.0.3 with the library still 1.1
 and `v3dglslc3` unchanged, as 1.0.2; test builds may go into the A1200's `LIBS:`, the installed
 library kept beside them.
+**Step 1, two and three buffers (2026-12-07, built and run on the A1200):** ogles2pi3's
+`bb31837` without `auto` (step 3) and without its backends: `display.c` (the buffers, the flip task,
+`flip_shown`, the lock spared during a flip), `job.c` (`ogles2_display_ready` before the submission
+lock, `sb_drawn`, `ogles2_job_render_done`), `frame.c` (the swap; `set_window` takes the buffers
+down and makes them again), `context.c` (the tag; another value than 1, 2 or 3 is `BAD_TAGS`),
+`copy.c`, `<libraries/ogles3.h>`. `ENV:OGLES3/Buffers` takes 1, 2 or 3; `auto` is logged and ignored
+until step 3. `probe_bitmap` now keeps `d->bprow`, which `open_buffers` compares with. Taken from
+step 2 already, because the test package `m6-9` is a sync build: `flip_call` holds the log's file
+(`ogles2_log_hold`) while it locks the next buffer and while `ChangeScreenBuffer` runs, and releases
+it under `Forbid`, so that the flip task writes no file; a spared lock neither holds nor releases.
+`m6_vsync` has ways 9 (three buffers) and 10 (two), a preserved colour read back through three
+buffers, and `BUFFERS 4` refused. Both builds without new warnings, 777,364 bytes (sync 777,504).
+**Still wrong with 2 or 3 buffers until step 2:** `glBlitFramebuffer` into the default framebuffer.
+**On the A1200** (Pi 4, stock VideoCore.card 2.0 `99455de`, 640x480 at 60 Hz; the test libraries in
+`LIBS:`, the installed one put back after and compared, its copy `LIBS:ogles3.library.kept-20261207`
+left for the next steps): `m6-9` with the sync build (`ogles2-m6-9-20261207-141520`) and the normal
+one (`-141608`): ways 9 and 10 60 fps, both checks PASS, no flip refused, the HVS saw every flip it
+was asked about, in way 9 415 of 422 locks spared. `m8-5` without the setting, sync build: 351/0
+(`ogles2-m8-5-20261207-141745`), as 1.0.2. Nobody's word on tearing or stutter yet. Not run: a
+window that is all of its screen (SDL2's full screen) and `set_window` with buffers.
+**Open, one buffer a little slower with vsync off:** way 5 2,298-2,329 fps against 1.0.2's
+2,403-2,408 (`-141655` and repeats in turn), 4 %, 19 us a frame; ways 6 and 8 60 fps in both. By the
+log (`-141608`, `-141655`) 16 us of it are CPU work before the flush, code this step did not change.
+Tried in scratch builds, not kept: `OGLES3Display` padded so that the context's later fields keep
+their places in the cache lines, 2,360-2,368; the display at the context's end and every other field
+at 1.0.2's offset, 2,332-2,340. So the fields' places are part of it at most; the cause is not
+found. To be judged by Quake III and the demos with one buffer against 1.0.2 (step 4).
 
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated

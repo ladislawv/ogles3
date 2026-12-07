@@ -720,6 +720,9 @@ const struct OGLES3Image *ogles2_image_wide_file(struct OGLES3Image *im);
 const struct OGLES3Image *ogles2_image_a2c_file(struct OGLES3Image *im);
 
 /* The default framebuffer's surface (display.c). */
+struct ScreenBuffer;
+struct MsgPort;
+struct Task;
 struct OGLES3Display
 {
     struct Screen *screen;          /* fullscreen: ours; window: the window's */
@@ -747,6 +750,62 @@ struct OGLES3Display
     UWORD vs_lines;
     ULONG vs_period;
     ULONG vs_waits, vs_at_once, vs_late, vs_slept_through, vs_through_line, vs_max_line;
+    /* Screen buffers (OGLES3_CCT_PISTORM_BUFFERS, display.c): on a screen
+     * of our own, nbuf (2 or 3) bitmaps flipped by ChangeScreenBuffer; 0
+     * none. bitmap is sb[sb_cur]'s, the one drawn into; sb_shown the one
+     * last flipped; each one's safe and displayed messages outstanding;
+     * a job of the default framebuffer since the last flip; the buffer the
+     * next frame's picture is copied from (preserved colour), -1 none. */
+    struct ScreenBuffer *sb[3];
+    struct MsgPort *sb_port;
+    UBYTE sb_want;                  /* asked for (tag or ENV:OGLES3/Buffers): 1, 2 or 3 */
+    BOOL sb_card_logged;
+    UBYTE nbuf, sb_cur, sb_shown;
+    BOOL sb_pend_safe[3], sb_pend_disp[3];
+    BOOL sb_drawn;
+    BYTE sb_copy_from;
+    ULONG sb_flips, sb_refused, sb_skipped, sb_waits, sb_copies;
+    double sb_wait_us;
+    /* Each buffer's address at its last lock (rtg.library may move a
+     * bitmap between the card's memory and fast RAM), the moves seen, the
+     * locks of the buffers and their time, for the log. */
+    ULONG sb_base[3], sb_moves, sb_locks;
+    double sb_lock_us;
+    /* The flip task (display.c): ChangeScreenBuffer, which sleeps a
+     * refresh, off the program's task; 0 none (flips on the program's
+     * task). Its queue of flips (a ring of four): each one's buffer, and the
+     * render it waits for first (fl_wait) by that render's frame number;
+     * the task at work on one; the task to signal (fl_reply_sig) at its start
+     * and end; asked to end; started; statistics for the log. */
+    struct Task *fl_task;
+    struct Task *fl_reply;
+    BYTE fl_reply_sig;
+    UBYTE fl_head;
+    volatile UBYTE fl_count;
+    volatile BOOL fl_busy;
+    BOOL fl_quit, fl_ok;
+    UBYTE fl_buf[4], fl_frame[4];
+    BOOL fl_wait[4];
+    ULONG fl_t[4];                  /* queued when (its render just started) */
+    ULONG fl_est, fl_polls;         /* the last render's time from there, as seen; sleeps made */
+    ULONG fl_render_waits, fl_timeouts, fl_calls;
+    /* While the task is in ChangeScreenBuffer (fl_calling): the buffer after
+     * the one it shows, where it is, looked up right before the call; the
+     * buffers flipped once (bits), so in card memory; the locks spared. */
+    volatile BOOL fl_calling;
+    UBYTE fl_next, fl_flipped;
+    ULONG fl_next_base, fl_next_bprow, fl_spared;
+    BOOL sb_unlocked;               /* "locked" by that address, no lock held */
+    /* The buffer a flip replaced, free as soon as the HVS reads the new one
+     * (display.c, flip_shown): for each buffer its flip not known to be on
+     * display yet (the safe message ends it too); the flip task's message
+     * that it is; the buffers' addresses as the task last saw them; how often
+     * it could tell, and not. */
+    BOOL sb_pend_show[3];
+    struct Message fl_shown[3];
+    ULONG fl_base[3];
+    ULONG fl_early, fl_not_early;
+    double fl_render_us, fl_call_us;
 };
 
 struct V3DContext; /* v3dcore */
@@ -1021,6 +1080,30 @@ void ogles2_display_set_vsync(struct OGLES3Display *d, BOOL on);
  * (raising the task's priority), and the end of it after the submission. */
 void ogles2_display_wait_refresh(struct OGLES3Display *d);
 void ogles2_display_wait_done(struct OGLES3Display *d);
+/* Screen buffers (OGLES3_CCT_PISTORM_BUFFERS): aglSwapBuffers shows the
+ * buffer drawn (the bitmap unlocked) and moves on to the next: with the
+ * flip task (display.c), once the render of frame number `frame` has
+ * finished if `wait` (else it has); without, it has. Before a job writes the
+ * next one, or the CPU reads it, it is waited for until off the display, and
+ * for a preserved colour the shown picture is copied into it when
+ * need_picture (the job loads its colour). Nothing without screen buffers. */
+void ogles2_display_flip(struct OGLES3Display *d, BOOL preserve, BOOL wait, UBYTE frame);
+/* EXTRA_CFLAGS=-DOGLES3_FLIP_TRACE: the order of a frame's flush, render and
+ * flip from the 600th and the 3600th flip on, in the log at the buffers'
+ * close (display.c). */
+#ifdef OGLES3_FLIP_TRACE
+void ogles2_flip_trace(char what, int v);
+#else
+#define ogles2_flip_trace(what, v) ((void)0)
+#endif
+BOOL ogles2_display_flips_on_task(const struct OGLES3Display *d);
+void ogles2_display_ready(struct OGLES3Display *d, BOOL need_picture);
+/* aglSetParams2's window: the buffers taken down before the context moves
+ * (the screen's own bitmap on display again) and made again after, where
+ * the display takes them (a screen of our own, or a window that is all of
+ * its private screen). The job finished, nothing locked. */
+void ogles2_display_buffers_off(struct OGLES3Display *d);
+void ogles2_display_buffers_on(struct OGLES3Display *d);
 /* glReadPixels: w x h pixels from (x, y) (GL's origin, the bottom-left),
  * clipped by the caller, as RGBA bytes, bottom row first, `stride` apart. */
 void ogles2_display_read(struct OGLES3Display *d, UWORD x, UWORD y, UWORD w, UWORD h, UBYTE *dst,
@@ -1467,6 +1550,9 @@ void ogles2_job_free(struct OGLES3Context *ctx); /* aglDestroyContext: job.c's m
 struct V3DTexture;
 BOOL ogles2_job_zs_view(struct OGLES3Context *ctx, struct V3DTexture *t);
 void ogles2_job_discard(struct OGLES3Context *ctx);
+/* Whether the render of that frame number has finished, without waiting:
+ * display.c's flip task asks it, from its own task (it only reads). */
+BOOL ogles2_job_render_done(UBYTE frame);
 /* The submitted render waited for (M6 overlap): before the CPU reads what it
  * writes or changes what it reads. */
 void ogles2_job_finish(struct OGLES3Context *ctx);

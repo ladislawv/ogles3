@@ -43,6 +43,7 @@ static BOOL known_tag(Tag t)
     case OGLES3_CCT_SHARE_WITH:
     case OGLES3_CCT_PISTORM_ES_VERSION:
     case OGLES3_CCT_PISTORM_SWAP_BEHAVIOR:
+    case OGLES3_CCT_PISTORM_BUFFERS:
         return TRUE;
     default:
         return FALSE;
@@ -95,6 +96,11 @@ struct OGLES3Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
         t->ti_Data != OGLES3_SWAP_DESTROYED) {
         ogles2_log("aglCreateContext2: OGLES3_CCT_PISTORM_SWAP_BEHAVIOR 0x%08lx is neither PRESERVED nor DESTROYED",
                    t->ti_Data);
+        why = OGLES3_CCE_BAD_TAGS;
+        goto fail;
+    }
+    if ((t = FindTagItem(OGLES3_CCT_PISTORM_BUFFERS, tags)) != 0 && (t->ti_Data < 1 || t->ti_Data > 3)) {
+        ogles2_log("aglCreateContext2: OGLES3_CCT_PISTORM_BUFFERS %ld is not 1, 2 or 3", t->ti_Data);
         why = OGLES3_CCE_BAD_TAGS;
         goto fail;
     }

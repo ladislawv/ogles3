@@ -1009,6 +1009,12 @@ void ogles2_job_finish(struct OGLES3Context *ctx)
     after_render(ctx, ctx->pend_fb, &ctx->pend_tg, wr, FALSE);
 }
 
+/* The render count past the frame's (v3d_wait_render_timeout's test). */
+BOOL ogles2_job_render_done(UBYTE frame)
+{
+    return (v3d_u8)(v3d_get_render_frame_count() - frame - 1) < 128;
+}
+
 /* A flush may leave its render running (see the top): a framebuffer
  * object's job, or one on a screen of our own or on the screen a window is
  * all of (display.c, window_is_screen). Never one whose bitmap lock
@@ -1116,8 +1122,10 @@ BOOL ogles2_job_flush(struct OGLES3Context *ctx, BOOL frame_end)
             queue = TRUE;
         }
     }
+    ogles2_flip_trace('j', fb != 0);
     if (!queue)
         ogles2_job_finish(ctx); /* the previous render, if it still runs */
+    ogles2_flip_trace('f', fb != 0);
     s = v->build_slot;
     if (!v->frame_active) {
         if (frame_end)
@@ -1158,6 +1166,12 @@ BOOL ogles2_job_flush(struct OGLES3Context *ctx, BOOL frame_end)
         ogles2_job_finish(ctx);
     }
     defer = may_defer(ctx, fb != 0);
+    /* Screen buffers (display.c): the one this job writes off the display
+     * first, and with a preserved colour the shown picture copied into it
+     * if the job loads its colour; before the submission lock, so nobody
+     * waits for the display behind this program. */
+    if (!fb)
+        ogles2_display_ready(&ctx->display, !v->pending_clear_color && !(ctx->job_noload & OGLES3_DISCARD_COLOR));
     if (!v3d_gpu_lock(gpu, GPU_LOCK_TIMEOUT_MS)) {
         drop = "the GPU stayed busy (another program holds the submission lock)";
         goto out;
@@ -1190,6 +1204,8 @@ BOOL ogles2_job_flush(struct OGLES3Context *ctx, BOOL frame_end)
         drop = "the render bitmap could not be locked";
         goto out;
     }
+    if (!fb)
+        ctx->display.sb_drawn = TRUE; /* screen buffers: this frame has a picture to show */
 
     if (fb)
         build_render_fbo(ctx, &tg, ta);
@@ -1241,6 +1257,7 @@ BOOL ogles2_job_flush(struct OGLES3Context *ctx, BOOL frame_end)
                                      (v3d_address)((ULONG)v->render_buf[s].start +
                                                    v->render_buf[s].used));
         v3d_frame_render_submitted(&v->frame);
+        ogles2_flip_trace('k', fb != 0);
         if (queue) {
             /* Its render behind pend's on the GPU: pend becomes the older
              * one (pp) and this the newer; it ends one render after pend's,
