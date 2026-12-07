@@ -5055,6 +5055,8 @@ static void set_level(struct OGLES3Context *ctx, struct OGLES3Texture *t, int k,
                       BOOL sized_given, GLenum ifmt, BOOL later)
 {
     struct OGLES3Face *f = &t->f[k];
+    if (!(f->defined & (1UL << level)))
+        ctx->display.au_load = TRUE; /* ENV:OGLES3/Buffers auto */
     put_level(f, level, img, width, height, format, type, given, sized, sized_given, ifmt);
     if (!ctx->v3d)
         return; /* a state-only context keeps the images only */
@@ -5304,6 +5306,8 @@ void ogles2_glTexImage3D(struct OGLES3Context *ctx, GLenum target, GLint level, 
         }
         if (img && pixels && !direct)
             convert(img, (ULONG)width * cb, src + (ULONG)k * in, format, type, width, height, row);
+        if (!(t->f[k].defined & (1UL << level)))
+            ctx->display.au_load = TRUE; /* ENV:OGLES3/Buffers auto */
         put_level(&t->f[k], level, img, width, height, format, type, pixels != 0, keep, sized, given);
         if (img && pixels && (type == GL_FLOAT_32_UNSIGNED_INT_24_8_REV || format == GL_STENCIL_INDEX) &&
             !keep_stencil(t, &t->f[k], level, src + (ULONG)k * in, row, 0, 0, width, height))
@@ -5558,6 +5562,7 @@ static void tex_storage(struct OGLES3Context *ctx, GLenum target, GLsizei levels
     }
     if (!bs && class_of(format, type) != CLASS_RGBA8)
         ogles2_wide_seen |= wide_class(format, type);
+    ctx->display.au_load = TRUE; /* ENV:OGLES3/Buffers auto */
     t->immutable_levels = (UBYTE)levels;
     t->es3_rules = TRUE;
     t->pver++; /* the levels the records name */
@@ -5736,6 +5741,8 @@ void ogles2_glCompressedTexImage3D(struct OGLES3Context *ctx, GLenum target, GLi
         }
         if (img && data)
             CopyMem((UBYTE *)data + (ULONG)k * layer, img, layer);
+        if (!(t->f[k].defined & (1UL << level)))
+            ctx->display.au_load = TRUE; /* ENV:OGLES3/Buffers auto */
         put_level(&t->f[k], level, img, width, height, internalformat, 0, data != 0, 0, FALSE, internalformat);
     }
     for (k = depth; k < t->nf; k++)

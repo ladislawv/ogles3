@@ -172,6 +172,16 @@ release.
   (71.1 fps, `-194803`) and with that `auto` both times (63.2 `-194910`, 65.0 `-195132`, about half of
   the frames on one buffer); none with three (57.3, `-195020`).** A game around the display's rate
   tears as soon as `auto` leaves three, so there is no way back.
+- **`auto` leaves loading out (2026-12-08, the developer's request, after 1.0.3; ogles2pi3's
+  `DEVELOPMENT_PLAN.md` §7.2 has the traces behind it):** a frame in which the program made a texture image
+  it did not have, compiled a shader or linked a program (`au_load`) is not looked at, unless 250 in a row
+  do, and one over 100 ms does not count as longer than a refresh. `m6_vsync` way 11 has three checks more
+  (the loading one failed before); all of `m6-9`'s pass, `m8-5` 404/0 (`ogles2-m8-5-20261208-000939`). Boing
+  2026 and Boing Ocean still switch at their first four looks: 35.4 fps against 35.8 on one buffer, 20.8
+  against 21.0 (`ogles2-demos-20261208-000939-fullscreen`). Not run: Quake III 299 with it. **No more work on
+  `auto` (the developer's decision): who sees tearing sets three buffers.** The test programs and the
+  library ran with another name inside (`oglesT.library`, the same length): FBNeo had left the installed
+  one open, and exec keeps one library of a name.
 - **`m6-5` has the released build 298** (`ports/ioq3/sources.sh`, `ioq3_game`: its repository's
   `Quake3-GLES3-298.lha` at tag `build-298`, the shaders with it; the old game's 680 in
   `tests/a1200/m6-5/cache` removed), and starts from the game's default settings: without a

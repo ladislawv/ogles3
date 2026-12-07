@@ -188,7 +188,9 @@ ogles3.library/--background--                   ogles3.library/--background--
                        a refresh without OGLES3_CCT_VSYNC, or when
                        glBlitFramebuffer() writes into the screen. It looks
                        at every fourth frame; 4 of the last 8 looks are
-                       enough, so slow frames while a program loads count.
+                       enough. Frames in which a program loads (makes
+                       textures or shaders, or takes over 0.1 s) do not
+                       count (since 1.0.3: they did).
                        With 3 the rate is at most the display's.
                        auto needs VideoCore.card 2.0 and gic400.library 1.3
                        or later, else it stays at 1; the log says why.

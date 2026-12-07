@@ -476,6 +476,7 @@ void ogles2_glCompileShader(struct OGLES3Context *ctx, GLuint shader)
         return;
     if (!(s = lookup(ctx, shader, OGLES3_OBJ_SHADER)))
         return;
+    ctx->display.au_load = TRUE; /* ENV:OGLES3/Buffers auto */
     if (s->info_log)
         FreeVec(s->info_log);
     s->info_log = 0;
@@ -1609,6 +1610,7 @@ static void link_program(struct OGLES3Context *ctx, struct OGLES3Program *p, con
     /* A program in use keeps its old image in the open job until relinked:
      * the job's records already point at its code (ogles2_image_free defers). */
     unlink_program(ctx, p);
+    ctx->display.au_load = TRUE; /* ENV:OGLES3/Buffers auto */
     p->binary_hint = p->binary_hint_pending;
     if (p->cs) { /* ES 3.1: a compute shader links alone (7.3: else a link error) */
         if (p->vs || p->fs) {
@@ -2302,6 +2304,7 @@ void ogles2_glProgramBinaryOES(struct OGLES3Context *ctx, GLuint program, GLenum
         return;
     }
     unlink_program(ctx, p);
+    ctx->display.au_load = TRUE; /* ENV:OGLES3/Buffers auto */
     if (!binary || length <= 0) {
         set_log(p, "the program binary was refused: ", "empty");
         return;
