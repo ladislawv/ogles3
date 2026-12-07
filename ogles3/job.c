@@ -1225,6 +1225,7 @@ BOOL ogles2_job_flush(struct OGLES3Context *ctx, BOOL frame_end)
     t1 = ogles2_clock_us();
     ctx->sum_list += (double)(ULONG)(t1 - t0);
     clean_all(); /* the target's lines and v3d_context_flush_for_dma's buffers */
+    ctx->display.cpu_dirty = FALSE;
     v3d_invalidate_caches();
     if (ctx->probe & OGLES3_PROBE_SEMAPHORE) {
         /* Probe S: both lists go to the GPU at once; the render list waits

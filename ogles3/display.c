@@ -1112,6 +1112,7 @@ static BOOL open_buffers(struct OGLES3Display *d, int n)
     d->sb_shown = 0;
     d->sb_cur = 1;
     d->sb_copy_from = -1;
+    d->sb_drawn = FALSE; /* set by one buffer's jobs too */
     d->bitmap = d->sb[1]->sb_BitMap;
     return TRUE;
 fail:
@@ -1177,9 +1178,19 @@ void ogles2_display_flip(struct OGLES3Display *d, BOOL preserve, BOOL wait, UBYT
     d->sb_drawn = FALSE;
 }
 
-/* Before the buffer drawn into is written (a job) or read (glReadPixels,
- * glCopyTex*): off the display, and its own messages back (its next flip
- * reuses them). The flip that replaced it is that of the buffer after it.
+/* (41 us on Emu68, whatever the range: job.c's clean_all.) */
+void ogles2_display_clean(struct OGLES3Display *d)
+{
+    if (!d->cpu_dirty)
+        return;
+    d->cpu_dirty = FALSE;
+    CacheClearE(0, ~0UL, CACRF_ClearD);
+}
+
+/* Before the buffer drawn into is written (a job, glBlitFramebuffer) or
+ * read (glReadPixels, glCopyTex*, glBlitFramebuffer): off the display, and
+ * its own messages back (its next flip reuses them). The flip that replaced
+ * it is that of the buffer after it.
  * For a preserved colour the shown picture is copied in when the frame's
  * first job needs it (it loads its colour) or the CPU reads it. */
 void ogles2_display_ready(struct OGLES3Display *d, BOOL need_picture)
@@ -1218,6 +1229,7 @@ void ogles2_display_ready(struct OGLES3Display *d, BOOL need_picture)
                 UnLockBitMap(lock);
             }
             BltBitMap(d->sb[from]->sb_BitMap, 0, 0, d->bitmap, 0, 0, d->width, d->height, 0xC0, 0xFF, 0);
+            d->cpu_dirty = TRUE;
             d->sb_copies++;
         }
     }
@@ -1445,6 +1457,7 @@ void ogles2_display_read(struct OGLES3Display *d, UWORD x, UWORD y, UWORD w, UWO
     struct RastPort rp;
     UWORD r;
     ogles2_display_ready(d, TRUE); /* screen buffers: the one drawn into, with its picture */
+    ogles2_display_clean(d);       /* the CPU's own pixels, before their lines are invalidated */
     if ((d->own_screen || d->direct) && h && ogles2_display_lock(d)) {
         /* The rows y .. y+h-1, bottom-up: in memory from the top one. */
         ULONG len = d->bprow * h;
@@ -1461,12 +1474,20 @@ void ogles2_display_read(struct OGLES3Display *d, UWORD x, UWORD y, UWORD w, UWO
 /* The rows y .. y+h-1 (GL's, bottom-up) of x .. x+w-1 from RGBA bytes
  * (glBlitFramebuffer into the default framebuffer, blit.c): the frame's
  * render has finished; the next job loads them (the data cache is cleaned
- * before every render, job.c). */
+ * before every render, job.c). No job writes here, so with screen buffers
+ * what a job's flush does for its buffer is done here: it is waited for
+ * until off the display, with the shown picture in it for a preserved
+ * colour (the blit may cover a part), and the frame has a picture to show.
+ * A swap with no job after the blit cleans the cache (ogles2_display_clean). */
 void ogles2_display_write(struct OGLES3Display *d, UWORD x, UWORD y, UWORD w, UWORD h, const UBYTE *src,
                           ULONG stride)
 {
     struct RastPort rp;
     UWORD r;
+    ogles2_display_ready(d, TRUE);
+    d->sb_drawn = TRUE;
+    if (d->own_screen || d->direct)
+        d->cpu_dirty = TRUE;
     InitRastPort(&rp);
     rp.BitMap = d->bitmap;
     for (r = 0; r < h; r++)

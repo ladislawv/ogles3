@@ -34,6 +34,7 @@ void ogles2_aglSwapBuffers(struct OGLES3Context *ctx)
     if (!flip && ctx->display.vsync && (ctx->display.own_screen || ctx->display.direct))
         ogles2_display_wait_refresh(&ctx->display);
     ogles2_job_flush(ctx, TRUE);
+    ogles2_display_clean(&ctx->display); /* a blit into the screen with no job after it */
     if (flip) {
         if (ctx->swap_preserve || !ogles2_display_flips_on_task(&ctx->display))
             ogles2_job_finish(ctx);

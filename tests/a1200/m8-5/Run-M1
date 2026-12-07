@@ -47,7 +47,8 @@ If NOT {FROM} GT 2 VAL
 EndIf
 If NOT {FROM} GT 3 VAL
   Echo "Step 3 of 3: OpenGL ES 3 programs drawn into a hidden bitmap in an"
-  Echo "  OpenGL ES 3.1 context, a few seconds."
+  Echo "  OpenGL ES 3.1 context, a few seconds; then coloured squares on a"
+  Echo "  640x480 screen with one, two and three buffers, about a minute."
   M8R5:bin/m8_draw >M8R5:results/3-m8_draw.txt
   Echo "step 3 done" >>M8R5:results/00-progress.txt
 EndIf

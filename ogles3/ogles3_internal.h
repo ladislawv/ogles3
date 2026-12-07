@@ -805,6 +805,7 @@ struct OGLES3Display
     struct Message fl_shown[3];
     ULONG fl_base[3];
     ULONG fl_early, fl_not_early;
+    BOOL cpu_dirty;                 /* the CPU wrote pixels the display reads, no cache clean since */
     double fl_render_us, fl_call_us;
 };
 
@@ -1098,6 +1099,10 @@ void ogles2_flip_trace(char what, int v);
 #endif
 BOOL ogles2_display_flips_on_task(const struct OGLES3Display *d);
 void ogles2_display_ready(struct OGLES3Display *d, BOOL need_picture);
+/* What the CPU wrote into the screen's bitmap or buffer (glBlitFramebuffer,
+ * the copy for a preserved colour) in memory, where the display and the GPU
+ * read it, if no job has cleaned the cache since: before a swap shows it. */
+void ogles2_display_clean(struct OGLES3Display *d);
 /* aglSetParams2's window: the buffers taken down before the context moves
  * (the screen's own bitmap on display again) and made again after, where
  * the display takes them (a screen of our own, or a window that is all of

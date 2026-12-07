@@ -1,7 +1,8 @@
 /*
  * GLES3 stage A drawing test (docs/GLES3_PLAN.md §4 items 3, 4 and 7): GLSL
  * ES 3.00 programs drawn in an OpenGL ES 3.0 context (a library built with
- * ES3=1) into a 64x64 bitmap, their pixels read back. Nothing to watch.
+ * ES3=1) into a 64x64 bitmap, their pixels read back. Nothing to watch but
+ * the last part, coloured squares on a 640x480 screen (test_screen).
  * Needs the GPU (not vamos). The programs' sources are in shaders/ in the
  * current directory and their files (format 2) in PROGDIR:, as `make
  * test-v3dp` writes them, so no compiler is needed.
@@ -21,9 +22,14 @@
 #include <string.h>
 #include <exec/memory.h>
 #include <graphics/gfx.h>
+#include <graphics/displayinfo.h>
+#include <intuition/intuition.h>
+#include <intuition/screens.h>
 #include <cybergraphx/cybergraphics.h>
 #include <proto/exec.h>
+#include <proto/dos.h>
 #include <proto/graphics.h>
+#include <proto/cybergraphics.h>
 #include <proto/ogles3.h>
 #include <GLES3/gl31.h> /* ES 3.0 and, in ES 3.1 contexts, 3.1 */
 #include <GLES2/gl2ext.h> /* EXT_geometry_shader's enums */
@@ -4163,6 +4169,234 @@ static void test_pipeline_geometry(void)
         glDeleteProgram(sp[i]);
 }
 
+/* Screen buffers (OGLES3_CCT_PISTORM_BUFFERS) and what reaches the screen
+ * without a job of its own, on a 640x480 screen of the library's, each state
+ * shown for about a second: frames of only a glBlitFramebuffer, a blit and a
+ * draw over it, a frame whose job stores into buffers (not left running, so
+ * the flip has no render to wait for); with a preserved colour also a
+ * scissored blit over the last picture, and glReadPixels, a blit and
+ * glCopyTexSubImage2D from the screen right after a swap. `shown` reads the
+ * bitmap the display has, not the one drawn into. With one buffer too: the
+ * same pictures. */
+#define SW 640
+#define SH 480
+struct Library *CyberGfxBase;
+static struct Window *scr_win;
+
+static int shown_is(int x, int y, int r, int g, int b)
+{
+    struct BitMap *bm = scr_win->WScreen->ViewPort.RasInfo->BitMap;
+    struct RastPort rp;
+    UBYTE px[4];
+    ULONG base = 0, bprow = 0, len;
+    APTR lock = LockBitMapTags(bm, LBMI_BASEADDRESS, (ULONG)&base, LBMI_BYTESPERROW, (ULONG)&bprow, TAG_DONE);
+    if (!lock) {
+        printf("     the shown bitmap cannot be locked\n");
+        return 0;
+    }
+    len = bprow * SH;
+    CachePostDMA((APTR)base, &len, 0); /* memory's bytes, as the display reads them */
+    UnLockBitMap(lock);
+    InitRastPort(&rp);
+    rp.BitMap = bm;
+    memset(px, 0, sizeof(px));
+    ReadPixelArray(px, 0, 0, 4, &rp, (UWORD)x, (UWORD)(SH - 1 - y), 1, 1, RECTFMT_RGBA);
+    if (px[0] == r && px[1] == g && px[2] == b)
+        return 1;
+    printf("     shown (%d, %d) is %d %d %d, not %d %d %d\n", x, y, px[0], px[1], px[2], r, g, b);
+    return 0;
+}
+
+static void show(void)
+{
+    aglSwapBuffers();
+    Delay(50); /* the flip has long landed */
+}
+
+static ULONG screen_mode(void)
+{
+    ULONG id = (ULONG)INVALID_ID;
+    while ((id = NextDisplayInfo(id)) != (ULONG)INVALID_ID) {
+        ULONG f;
+        if (!IsCyberModeID(id))
+            continue;
+        f = GetCyberIDAttr(CYBRIDATTR_PIXFMT, id);
+        if ((f == PIXFMT_BGRA32 || f == PIXFMT_RGBA32) && GetCyberIDAttr(CYBRIDATTR_WIDTH, id) == SW &&
+            GetCyberIDAttr(CYBRIDATTR_HEIGHT, id) == SH)
+            break;
+    }
+    return id;
+}
+
+static void screen_check(int ok, int n, int keep, const char *what)
+{
+    char m[160];
+    snprintf(m, sizeof(m), "screen, %d buffer%s, %s: %s", n, n > 1 ? "s" : "", keep ? "preserved" : "destroyed", what);
+    check(ok && glGetError() == GL_NO_ERROR, m);
+}
+
+static void test_screen(ULONG mode, int n, int keep)
+{
+    static const GLfloat red[4] = { 1, 0, 0, 1 }, green[4] = { 0, 1, 0, 1 };
+    static const GLint iv[4] = { 0, 0, 0, 0 };
+    static const GLuint uv[4] = { 0, 0, 0, 0 };
+    GLuint p, fb[2], t[2];
+    GLint minor = 0;
+    ULONG e = 0;
+    void *ctx;
+    int k, ok;
+    scr_win = 0;
+    ctx = aglCreateContextTags2(&e, OGLES3_CCT_MODEID, mode, OGLES3_CCT_PISTORM_ES_VERSION, 30,
+                                OGLES3_CCT_PISTORM_BUFFERS, n, OGLES3_CCT_PISTORM_SWAP_BEHAVIOR,
+                                keep ? OGLES3_SWAP_PRESERVED : OGLES3_SWAP_DESTROYED, OGLES3_CCT_PISTORM_GET_WINDOW,
+                                (ULONG)&scr_win, TAG_DONE);
+    if (!ctx || !scr_win) {
+        screen_check(0, n, keep, "a context on a 640x480 screen");
+        if (ctx)
+            aglDestroyContext(ctx);
+        return;
+    }
+    aglMakeCurrent(ctx);
+    p = program("es3rt");
+    glGenFramebuffers(2, fb);
+    glGenTextures(2, t);
+    for (k = 0; k < 2; k++) { /* object 0 all red; 1 for the copies back */
+        glBindTexture(GL_TEXTURE_2D, t[k]);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 64, 64);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb[k]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t[k], 0);
+        glViewport(0, 0, 64, 64);
+        rt_uniforms(p, red, iv, uv, 0.0f);
+        draw_cover(p);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, SW, SH);
+    glClearColor(0, 0, 1, 1);
+
+    /* Frames of only a blit, one more than there are buffers: each a red
+     * square further right. Destroyed: only the last one's square counts. */
+    glClear(GL_COLOR_BUFFER_BIT);
+    show();
+    ok = shown_is(320, 240, 0, 0, 255);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb[0]);
+    for (k = 0; k < 4; k++) {
+        glBlitFramebuffer(0, 0, 64, 64, 40 + k * 150, 200, 104 + k * 150, 264, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        show();
+        ok = shown_is(72 + k * 150, 232, 255, 0, 0) && ok;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    if (keep)
+        for (k = 0; k < 4; k++)
+            ok = shown_is(72 + k * 150, 232, 255, 0, 0) && pixel_is(72 + k * 150, 232, 255, 0, 0, 255, 0) &&
+                 shown_is(20 + k * 150, 232, 0, 0, 255) && pixel_is(20 + k * 150, 232, 0, 0, 255, 255, 0) && ok;
+    screen_check(ok, n, keep, "frames of only a blit are shown");
+
+    /* A blit over the whole screen, read back before the swap (no job
+     * between), then a draw over a corner. */
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb[0]);
+    glBlitFramebuffer(0, 0, 64, 64, 0, 0, SW, SH, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    ok = pixel_is(5, 5, 255, 0, 0, 255, 0) && pixel_is(630, 470, 255, 0, 0, 255, 0);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 200, 200);
+    rt_uniforms(p, green, iv, uv, 0.0f);
+    draw_cover(p);
+    glDisable(GL_SCISSOR_TEST);
+    show();
+    screen_check(ok && shown_is(100, 100, 0, 255, 0) && shown_is(400, 300, 255, 0, 0) && shown_is(199, 300, 255, 0, 0),
+                 n, keep, "a blit, read back, and a draw over its corner");
+
+    if (keep) {
+        /* right after the swap, nothing drawn yet */
+        screen_check(pixel_is(100, 100, 0, 255, 0, 255, 0) && pixel_is(400, 300, 255, 0, 0, 255, 0), n, keep,
+                     "glReadPixels right after the swap");
+        show(); /* nothing drawn: the picture stays */
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb[1]);
+        glBlitFramebuffer(168, 168, 232, 232, 0, 0, 64, 64, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb[1]);
+        screen_check(pixel_is(10, 10, 0, 255, 0, 255, 0) && pixel_is(50, 50, 255, 0, 0, 255, 0) &&
+                         shown_is(100, 100, 0, 255, 0), n, keep, "a blit from the screen right after a swap");
+
+        /* a scissored blit over the last picture: the rest stays */
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        show();
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, fb[0]);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(300, 100, 100, 100);
+        glBlitFramebuffer(0, 0, 64, 64, 0, 0, SW, SH, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glDisable(GL_SCISSOR_TEST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        show();
+        screen_check(shown_is(350, 150, 255, 0, 0) && shown_is(298, 150, 0, 0, 255) && shown_is(402, 150, 0, 0, 255) &&
+                         shown_is(350, 202, 0, 0, 255), n, keep, "a scissored blit over the last picture");
+        glBindTexture(GL_TEXTURE_2D, t[1]);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 268, 120, 64, 64);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb[1]);
+        screen_check(pixel_is(10, 10, 0, 0, 255, 255, 0) && pixel_is(50, 10, 255, 0, 0, 255, 0), n, keep,
+                     "glCopyTexSubImage2D right after a swap");
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+
+    /* ES 3.1: es31frag (test_fragment_storage) in a 64x64 corner */
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    if (minor >= 1) {
+        GLuint q = program("es31frag"), b[2], zero = 0, got = 0;
+        const GLuint *d;
+        glGenBuffers(2, b);
+        glBindBuffer(GL_ATOMIC_COUNTER_BUFFER, b[0]);
+        glBufferData(GL_ATOMIC_COUNTER_BUFFER, 4, &zero, GL_DYNAMIC_READ);
+        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 1, b[0]);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, b[1]);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, 4096 * 4, 0, GL_DYNAMIC_READ);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, b[1]);
+        for (k = 0, ok = q != 0; q && k < 4; k++) {
+            glClearColor(0, 0, k & 1 ? 0 : 1, 1);
+            glViewport(0, 0, SW, SH);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glViewport(0, 0, 64, 64);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(0, 0, 64, 64);
+            draw_cover(q);
+            glDisable(GL_SCISSOR_TEST);
+            show();
+            ok = shown_is(32, 32, 0, 255, 0) && shown_is(320, 240, 0, 0, k & 1 ? 0 : 255) && ok;
+        }
+        glMemoryBarrier(GL_ATOMIC_COUNTER_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+        d = (const GLuint *)glMapBufferRange(GL_ATOMIC_COUNTER_BUFFER, 0, 4, GL_MAP_READ_BIT);
+        if (d) {
+            got = d[0];
+            glUnmapBuffer(GL_ATOMIC_COUNTER_BUFFER);
+        }
+        if (got != 4 * 4096)
+            printf("     the counter is %lu\n", (unsigned long)got);
+        screen_check(ok && got == 4 * 4096, n, keep, "frames whose job stores into buffers");
+        glDeleteBuffers(2, b);
+        glDeleteProgram(q);
+    }
+    glDeleteFramebuffers(2, fb);
+    glDeleteTextures(2, t);
+    glDeleteProgram(p);
+    aglDestroyContext(ctx);
+}
+
+static void test_screens(void)
+{
+    ULONG mode;
+    int n, keep;
+    if (!(CyberGfxBase = OpenLibrary((STRPTR) "cybergraphics.library", 41))) {
+        check(0, "screen: cybergraphics.library 41");
+        return;
+    }
+    if ((mode = screen_mode()) == (ULONG)INVALID_ID)
+        check(0, "screen: a 640x480 BGRA32 or RGBA32 mode");
+    else
+        for (n = 1; n <= 3; n++)
+            for (keep = 1; keep >= 0; keep--)
+                test_screen(mode, n, keep);
+    CloseLibrary(CyberGfxBase);
+}
+
 static int skipped(const char *name)
 {
     const char *list = getenv("M8_SKIP");
@@ -4313,6 +4547,8 @@ int main(void)
         check(glGetError() == GL_NO_ERROR, "no GL error left over (4x MSAA, ES 3.1)");
         aglDestroyContext(ctx);
     }
+    if (!skipped("screen"))
+        test_screens();
     FreeBitMap(bm);
     OGLES3Close();
     CloseLibrary((struct Library *)GfxBase);

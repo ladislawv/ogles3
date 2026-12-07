@@ -1,8 +1,8 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
 **Next: screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
-developer; step 1 of 5 built and run the same day; step 2 next).** Optional double and triple buffering on the library's own screen and in a
-window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
+developer; steps 1 and 2 of 5 built and run the same day; step 3, `auto`, next).** Optional double
+and triple buffering on the library's own screen and in a window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
 buffer's speed: `OGLES3_CCT_PISTORM_BUFFERS` 2 or 3, `ENV:OGLES3/Buffers` 1, 2, 3 or `auto` (one
 buffer, three once the renders are long). The plan, with the differences to ogles2 (above all
 `glBlitFramebuffer` into the screen, a CPU write outside any job, and `ogles2_log_hold`), the five
@@ -24,13 +24,12 @@ step 2 already, because the test package `m6-9` is a sync build: `flip_call` hol
 it under `Forbid`, so that the flip task writes no file; a spared lock neither holds nor releases.
 `m6_vsync` has ways 9 (three buffers) and 10 (two), a preserved colour read back through three
 buffers, and `BUFFERS 4` refused. Both builds without new warnings, 777,364 bytes (sync 777,504).
-**Still wrong with 2 or 3 buffers until step 2:** `glBlitFramebuffer` into the default framebuffer.
 **On the A1200** (Pi 4, stock VideoCore.card 2.0 `99455de`, 640x480 at 60 Hz; the test libraries in
 `LIBS:`, the installed one put back after and compared, its copy `LIBS:ogles3.library.kept-20261207`
 left for the next steps): `m6-9` with the sync build (`ogles2-m6-9-20261207-141520`) and the normal
 one (`-141608`): ways 9 and 10 60 fps, both checks PASS, no flip refused, the HVS saw every flip it
 was asked about, in way 9 415 of 422 locks spared. `m8-5` without the setting, sync build: 351/0
-(`ogles2-m8-5-20261207-141745`), as 1.0.2. Nobody's word on tearing or stutter yet. Not run: a
+(`ogles2-m8-5-20261207-141745`), as 1.0.2. Not run: a
 window that is all of its screen (SDL2's full screen) and `set_window` with buffers.
 **Open, one buffer a little slower with vsync off:** way 5 2,298-2,329 fps against 1.0.2's
 2,403-2,408 (`-141655` and repeats in turn), 4 %, 19 us a frame; ways 6 and 8 60 fps in both. By the
@@ -38,7 +37,25 @@ log (`-141608`, `-141655`) 16 us of it are CPU work before the flush, code this 
 Tried in scratch builds, not kept: `OGLES3Display` padded so that the context's later fields keep
 their places in the cache lines, 2,360-2,368; the display at the context's end and every other field
 at 1.0.2's offset, 2,332-2,340. So the fields' places are part of it at most; the cause is not
-found. To be judged by Quake III and the demos with one buffer against 1.0.2 (step 4).
+found. With step 2's library one run each, 2,363 against 2,394 (1 %). To be judged by Quake III and
+the demos with one buffer against 1.0.2 (step 4).
+**Step 2, the CPU's paths (2026-12-07, built and run on the A1200):** `ogles2_display_write`
+(`glBlitFramebuffer` into the screen) waits for its buffer (`ogles2_display_ready`, with the shown
+picture for a preserved colour) and sets `sb_drawn`, so a frame of only a blit is flipped. What the
+CPU wrote there (the blit, the preserved colour's copy) is marked (`cpu_dirty`); a job's cache clean
+clears the mark, else `ogles2_display_clean` cleans before the swap shows it and before
+`ogles2_display_read` invalidates the lines; one buffer's blits too. The log's hold was done in step
+1. `m8_draw`'s new `test_screen` (in `m8-5`; about a minute on a 640x480 screen; `ENV:M8_SKIP
+screen`): one, two and three buffers, the colour preserved and destroyed, 30 checks, most of them
+of the bitmap on display: frames of only a blit; a blit, read back, and a draw over it; a job with
+storage buffers; preserved also a scissored blit, and `glReadPixels`, a blit and
+`glCopyTexSubImage2D` right after a swap. **`m8-5`, sync build: 381/0**
+(`ogles2-m8-5-20261207-143945`); the control, step 1's library, fails the blit-only and scissored
+blits with 2 and 3 buffers (`-143702`). `m6-9`, normal build: ways 9 and 10 60 fps, both checks PASS
+(`ogles2-m6-9-20261207-144235`; 1.0.2 beside it `-144321`). **The developer watching ways 9 and 10
+in turn (2026-12-07, this library, 60 fps in every run): no tearing in either; 10 (two buffers) a bit
+better than 9 (three), but difficult to see.** Why is not looked into; three and two to be compared
+again in step 4, with renders that take longer.
 **Found by step 2's checks, a bug of the releases up to 1.0.2, fixed:** a fragment shader's writes to storage
 buffers, atomic counters (and images, by the same flag) were lost in a frame that followed a render
 left running: finishing that render (`job.c`, `after_render`) cleared `job_storage`, by then the open
