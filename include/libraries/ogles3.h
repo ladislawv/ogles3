@@ -108,7 +108,8 @@ extern "C" {
  * 1920x1080). Without the tag, the environment variable OGLES3/Buffers
  * (1, 2, 3, or auto: 1, then 3 once one would tear) decides.
  * Ignored, with a line in the log, in any other window, an application's
- * bitmap or when the buffers cannot be had (one buffer then). Any other
+ * bitmap or when the buffers cannot be had (one buffer then: no memory, or
+ * OGLES3_CCT_PISTORM_WIDTH smaller than the mode). Any other
  * value fails aglCreateContext2 with OGLES3_CCE_BAD_TAGS. Libraries
  * before release 1.0.3 ignore the tag. */
 #define OGLES3_CCT_PISTORM_BUFFERS          (OGLES3_CCT_PISTORM_MIN + 8)

@@ -22,7 +22,7 @@ ogles3.library/--background--                   ogles3.library/--background--
        their standard names, and the agl* context calls described here.
 
    VERSION
-       ogles3.library 1.1, release 1.0.2 (known issue: see CONFORMANCE).
+       ogles3.library 1.1, release 1.0.3 (known issue: see CONFORMANCE).
        It is a library of its own, beside ogles2.library 1.x (OpenGL ES
        2.0), which it does not replace: programs built for ogles2 keep
        using that. Their files do not meet either: ogles3's compiler is
@@ -179,6 +179,19 @@ ogles3.library/--background--                   ogles3.library/--background--
        the V3D 4.2.
 
    ENVIRONMENT
+       OGLES3/Buffers  1, 2, 3 or auto: the screen buffers of contexts
+                       created without OGLES3_CCT_PISTORM_BUFFERS, on a full
+                       screen (see aglCreateContext2(); default 1). auto
+                       starts with 1 and goes to 3 for good once one buffer
+                       would tear: when the GPU draws the screen for more
+                       than 3/4 of a refresh, when frames take longer than
+                       a refresh without OGLES3_CCT_VSYNC, or when
+                       glBlitFramebuffer() writes into the screen. It looks
+                       at every fourth frame; 4 of the last 8 looks are
+                       enough, so slow frames while a program loads count.
+                       With 3 the rate is at most the display's.
+                       auto needs VideoCore.card 2.0 and gic400.library 1.3
+                       or later, else it stays at 1; the log says why.
        OGLES3/LogFile  the log's file (default T:ogles3.log). OGLES3Log
                        (C/) writes the buffered log while a program runs.
        OGLES3/LogMax   the log file's cap in KB (0: none). Default 256 for
@@ -431,6 +444,21 @@ ogles3.library/aglCreateContext2               ogles3.library/aglCreateContext2
                Without the tag, ENV:OGLES3/SwapPreserve, else destroyed, but
                preserved for OGLES3_CCT_BITMAP. Depth and stencil are always
                undefined after a swap.
+           OGLES3_CCT_PISTORM_BUFFERS (ULONG): 1, 2 or 3 screen buffers,
+               for OGLES3_CCT_MODEID and for a window that is drawn into
+               directly (above). 1 (the default): the GPU draws into the
+               picture on display, which can tear. 2 or 3: it draws into a
+               hidden buffer, shown at the display's next refresh: no
+               tearing, and at most the display's rate, with or without
+               OGLES3_CCT_VSYNC. 3 is the better choice: with 2, frames that
+               take the GPU longer than a refresh drop to half the rate.
+               Each buffer is a bitmap of the screen's size (8 MB at
+               1920x1080). VideoCore.card 2.0 or later is recommended:
+               older ones keep the CPU busy during each flip. Without the
+               tag, ENV:OGLES3/Buffers. Other windows, a program's bitmap
+               and a picture smaller than the display mode have one buffer
+               whatever is asked for; the log says so. Any other value is
+               OGLES3_CCE_BAD_TAGS.
            OGLES3_CCT_PISTORM_ES_VERSION (ULONG): 20 for OpenGL ES 2.0, 30
                or 31 for OpenGL ES 3.1 (the default).
            OGLES3_CCT_GET_WIDTH, OGLES3_CCT_GET_HEIGHT (ULONG *): receive
@@ -510,7 +538,10 @@ ogles3.library/aglSwapBuffers                     ogles3.library/aglSwapBuffers
        Ends the current context's frame: the GPU renders it, and it is
        shown in the window, on the screen or in the bitmap. The CPU goes on
        with the next frame while the GPU renders this one. With
-       OGLES3_CCT_VSYNC, waits for the vertical blank first.
+       OGLES3_CCT_VSYNC, waits for the vertical blank first. With two or
+       three screen buffers (OGLES3_CCT_PISTORM_BUFFERS) the frame is shown
+       at a refresh once the GPU has finished it, and the CPU waits only
+       when no buffer is free.
 
        Afterwards depth and stencil are undefined, and so is the colour
        unless the context preserves it (OGLES3_CCT_PISTORM_SWAP_BEHAVIOR;

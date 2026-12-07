@@ -1,4 +1,4 @@
-Getting started with ogles3.library 1.1 (release 1.0.2)
+Getting started with ogles3.library 1.1 (release 1.0.3)
 =====================================================
 
 How to write, build, debug and ship an AmigaOS 3.x program that draws with
@@ -35,7 +35,7 @@ To build: one of
   - vbcc with the AmigaOS 3 target and the NDK headers.
 and this SDK: include/ and lib/.
 
-On Windows: unpack ogles3-1.0.2-sdk.zip anywhere (no spaces in the path is
+On Windows: unpack ogles3-1.0.3-sdk.zip anywhere (no spaces in the path is
 safest for make). Build with amiga-gcc in WSL (or a Windows build of it) or
 with vbcc for Windows. In VS Code, give the C/C++ extension the headers
 for IntelliSense, in .vscode/c_cpp_properties.json:
@@ -255,6 +255,9 @@ limits most programs: each GL call costs CPU time. So:
   - Ship your shader binaries (section 5): compiling at start costs seconds.
   - Measure with VSYNC off; switch it on for smooth output when the frame
     rate is above the display's.
+  - Full screen without tearing: OGLES3_CCT_PISTORM_BUFFERS, 3. It costs
+    about 1% of the speed below the display's rate, and the rate is at
+    most the display's: measure with 1.
 
 
 7. Shipping your program

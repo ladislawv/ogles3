@@ -30,6 +30,7 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/graphics.h>
+#include <proto/intuition.h>
 #include <proto/cybergraphics.h>
 #include <proto/ogles3.h>
 #include <GLES3/gl31.h> /* ES 3.0 and, in ES 3.1 contexts, 3.1 */
@@ -40,6 +41,7 @@
 #endif
 
 struct GfxBase *GfxBase;
+struct IntuitionBase *IntuitionBase;
 static int failures, checks;
 
 static void check(int ok, const char *what)
@@ -4473,6 +4475,116 @@ static void test_screen_auto(ULONG mode, int vsync)
     aglDestroyContext(ctx);
 }
 
+static ULONG pixels_at(struct BitMap *bm)
+{
+    ULONG at = 0;
+    APTR lock = LockBitMapTags(bm, LBMI_BASEADDRESS, (ULONG)&at, TAG_DONE);
+    if (lock)
+        UnLockBitMap(lock);
+    return at;
+}
+
+/* Another buffer than the screen's own bitmap on display? By the pixels'
+ * address: after a ChangeScreenBuffer the system may put the screen's
+ * embedded BitMap, of the same pixels, in the place of the one it opened
+ * with (when the screen goes behind another). */
+static int other_shown(struct Screen *s, struct BitMap *one)
+{
+    return s->ViewPort.RasInfo->BitMap != one && pixels_at(s->ViewPort.RasInfo->BitMap) != pixels_at(one);
+}
+
+/* The window changed under the screen buffers (aglSetParams2, as SDL2 does
+ * between its window and full screen): an ordinary window, which keeps one
+ * buffer; then a window that is all of a private screen, where three come
+ * (with auto at once too: frames over a refresh, no vsync), back, and there
+ * again. The screen has its own bitmap on display whenever the context is
+ * not in its window, and closes at the end. */
+static int window_frames(int r, int g, int b, struct BitMap *one)
+{
+    int k, moved = 0;
+    glClearColor(r, g, b, 1);
+    for (k = 0; k < 40; k++) {
+        glClear(GL_COLOR_BUFFER_BIT);
+        aglSwapBuffers();
+        Delay(2);
+        moved |= other_shown(scr_win->WScreen, one);
+    }
+    Delay(25);
+    return moved;
+}
+
+static void test_screen_window(ULONG mode, int use_auto)
+{
+    char old[16], m[128];
+    LONG had = GetVar((STRPTR) "OGLES3/Buffers", (STRPTR)old, sizeof(old), GVF_GLOBAL_ONLY);
+    const char *n = use_auto ? "auto" : "3 buffers";
+    struct Screen *s = OpenScreenTags(0, SA_DisplayID, mode, SA_Width, SW, SA_Height, SH, SA_Depth, 32, SA_Type,
+                                      CUSTOMSCREEN, SA_Quiet, TRUE, SA_ShowTitle, FALSE, SA_Behind, TRUE, TAG_DONE);
+    struct Window *full = s ? OpenWindowTags(0, WA_CustomScreen, (ULONG)s, WA_Left, 0, WA_Top, 0, WA_Width, SW,
+                                             WA_Height, SH, WA_Borderless, TRUE, WA_Activate, FALSE, TAG_DONE) : 0;
+    struct Window *win = OpenWindowTags(0, WA_Title, (ULONG) "m8_draw", WA_InnerWidth, 320, WA_InnerHeight, 240,
+                                        WA_DragBar, TRUE, WA_Activate, FALSE, TAG_DONE);
+    struct BitMap *one = s ? s->ViewPort.RasInfo->BitMap : 0;
+    void *ctx = 0;
+    ULONG e = 0;
+    UBYTE px[4] = { 0, 0, 0, 0 };
+    int k, moved;
+    if (full && win) {
+        SetVar((STRPTR) "OGLES3/Buffers", (STRPTR)(use_auto ? "auto" : "3"), use_auto ? 4 : 1, GVF_GLOBAL_ONLY);
+        ctx = aglCreateContextTags2(&e, OGLES3_CCT_WINDOW, (ULONG)win, OGLES3_CCT_PISTORM_ES_VERSION, 30, TAG_DONE);
+        if (had >= 0)
+            SetVar((STRPTR) "OGLES3/Buffers", (STRPTR)old, had, GVF_GLOBAL_ONLY);
+        else
+            DeleteVar((STRPTR) "OGLES3/Buffers", GVF_GLOBAL_ONLY);
+    }
+    snprintf(m, sizeof(m), "window change, %s: a context in a window", n);
+    check(ctx != 0, m);
+    if (ctx) {
+        aglMakeCurrent(ctx);
+        scr_win = full;
+        window_frames(1, 0, 0, one);
+        for (k = 0; k < 2; k++) {
+            ScreenToFront(s);
+            aglSetParamsTags2(OGLES3_CCT_WINDOW, (ULONG)full, TAG_DONE);
+            glViewport(0, 0, SW, SH);
+            moved = window_frames(0, 1, k, one);
+            snprintf(m, sizeof(m), "window change, %s: to the full screen (%d), flipped and shown", n, k + 1);
+            check(moved && shown_is(5, 5, 0, 255, k * 255) && shown_is(SW - 5, SH - 5, 0, 255, k * 255) &&
+                      glGetError() == GL_NO_ERROR, m);
+            /* Behind the Workbench and to the front again (Amiga+M), the
+             * program drawing all the while. */
+            ScreenToBack(s);
+            window_frames(1, 0, 0, one);
+            ScreenToFront(s);
+            moved = window_frames(1, 1, k, one);
+            snprintf(m, sizeof(m), "window change, %s: the screen behind and in front again (%d), flipped and shown", n,
+                     k + 1);
+            check(moved && shown_is(5, 5, 255, 255, k * 255) && shown_is(SW - 5, SH - 5, 255, 255, k * 255) &&
+                      glGetError() == GL_NO_ERROR, m);
+            if (k)
+                break; /* destroyed there */
+            aglSetParamsTags2(OGLES3_CCT_WINDOW, (ULONG)win, TAG_DONE);
+            ScreenToBack(s);
+            glViewport(0, 0, 320, 240);
+            moved = window_frames(0, 0, 1, one);
+            ReadPixelArray(px, 0, 0, 4, win->RPort, (UWORD)(win->BorderLeft + 160), (UWORD)(win->BorderTop + 120), 1, 1,
+                           RECTFMT_RGBA);
+            snprintf(m, sizeof(m), "window change, %s: back in the window (%d %d %d), the screen's own bitmap shown", n,
+                     px[0], px[1], px[2]);
+            check(!moved && px[0] == 0 && px[1] == 0 && px[2] == 255 && glGetError() == GL_NO_ERROR, m);
+        }
+        aglDestroyContext(ctx);
+        snprintf(m, sizeof(m), "window change, %s: the screen's own bitmap shown after the context", n);
+        check(!other_shown(s, one), m);
+    }
+    if (win)
+        CloseWindow(win);
+    if (full)
+        CloseWindow(full);
+    snprintf(m, sizeof(m), "window change, %s: the screen closes", n);
+    check(s && CloseScreen(s), m);
+}
+
 static void test_screens(void)
 {
     ULONG mode;
@@ -4489,6 +4601,11 @@ static void test_screens(void)
                 test_screen(mode, n, keep);
         test_screen_auto(mode, 1);
         test_screen_auto(mode, 0);
+        if ((IntuitionBase = (struct IntuitionBase *)OpenLibrary((STRPTR) "intuition.library", 39)) != 0) {
+            test_screen_window(mode, 0);
+            test_screen_window(mode, 1);
+            CloseLibrary((struct Library *)IntuitionBase);
+        }
     }
     CloseLibrary(CyberGfxBase);
 }

@@ -225,6 +225,26 @@ static BOOL is_public_screen(struct Screen *s)
     return pub;
 }
 
+/* Two BitMap structures of the same pixels. Once a screen has been through
+ * ChangeScreenBuffer, its going behind another screen puts its embedded
+ * BitMap (&s->BitMap) into its RastPort and its RasInfo: the same memory as
+ * the bitmap it was opened with, which its windows keep (seen without this
+ * library too). */
+static BOOL same_pixels(struct BitMap *a, struct BitMap *b)
+{
+    ULONG at[2] = { 0, 0 };
+    int k;
+    if (a == b)
+        return TRUE;
+    for (k = 0; k < 2; k++) {
+        APTR lock = LockBitMapTags(k ? b : a, LBMI_BASEADDRESS, (ULONG)&at[k], TAG_DONE);
+        if (!lock)
+            return FALSE;
+        UnLockBitMap(lock);
+    }
+    return at[0] && at[0] == at[1];
+}
+
 /* A window that is all of a private screen (SDL's fullscreen: a borderless
  * window at 0,0 of its custom screen's size): the screen's bitmap is the
  * window's inner area, so the GPU renders straight into it, as into a
@@ -243,10 +263,10 @@ static BOOL window_is_screen(struct Window *w)
 
     if (w->LeftEdge || w->TopEdge || w->Width != s->Width || w->Height != s->Height ||
         w->BorderLeft || w->BorderTop || w->BorderRight || w->BorderBottom ||
-        (w->Flags & (WFLG_GIMMEZEROZERO | WFLG_SUPER_BITMAP)) || w->RPort->BitMap != bm)
+        (w->Flags & (WFLG_GIMMEZEROZERO | WFLG_SUPER_BITMAP)))
         return FALSE;
     if (!GetCyberMapAttr(bm, CYBRMATTR_ISCYBERGFX) ||
-        !store_swap_for(GetCyberMapAttr(bm, CYBRMATTR_PIXFMT), &swap))
+        !store_swap_for(GetCyberMapAttr(bm, CYBRMATTR_PIXFMT), &swap) || !same_pixels(w->RPort->BitMap, bm))
         return FALSE;
     if (GetVar((STRPTR) "OGLES3/WindowCopy", (STRPTR)var, sizeof(var), GVF_GLOBAL_ONLY) > 0 &&
         var[0] == '1')
@@ -1165,9 +1185,7 @@ static BOOL open_buffers(struct OGLES3Display *d, int n)
                        (ULONG)k + 1, pixfmt, bprow, d->bprow);
             goto fail;
         }
-        ogles2_log("display: screen buffer %ld at 0x%08lx%s", (ULONG)k + 1, base,
-                   (ULONG)(ogles2_device_gpu_reachable(base, bprow * (ULONG)d->height) ? ""
-                                                                                    : ", NOT in memory the GPU reaches"));
+        ogles2_log("display: screen buffer %ld at 0x%08lx", (ULONG)k + 1, base);
     }
     d->sb_shown = 0;
     d->sb_cur = 1;

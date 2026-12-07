@@ -1,7 +1,7 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
-**Next: screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
-developer; steps 1 to 4 of 5 done the same day; step 5, the texts and the release, next).** Optional double
+**Screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
+developer; steps 1 to 5 done the same day; the archives built and tested, not yet in `release/dist/`).** Optional double
 and triple buffering on the library's own screen and in a window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
 buffer's speed: `OGLES3_CCT_PISTORM_BUFFERS` 2 or 3, `ENV:OGLES3/Buffers` 1, 2, 3 or `auto` (one
 buffer, three once the renders are long). The plan, with the differences to ogles2 (above all
@@ -29,8 +29,8 @@ buffers, and `BUFFERS 4` refused. Both builds without new warnings, 777,364 byte
 left for the next steps): `m6-9` with the sync build (`ogles2-m6-9-20261207-141520`) and the normal
 one (`-141608`): ways 9 and 10 60 fps, both checks PASS, no flip refused, the HVS saw every flip it
 was asked about, in way 9 415 of 422 locks spared. `m8-5` without the setting, sync build: 351/0
-(`ogles2-m8-5-20261207-141745`), as 1.0.2. Not run: a
-window that is all of its screen (SDL2's full screen) and `set_window` with buffers.
+(`ogles2-m8-5-20261207-141745`), as 1.0.2. A
+window that is all of its screen (SDL2's full screen) and `set_window` with buffers: step 5.
 **Open, one buffer a little slower with vsync off:** way 5 2,298-2,329 fps against 1.0.2's
 2,403-2,408 (`-141655` and repeats in turn), 4 %, 19 us a frame; ways 6 and 8 60 fps in both. By the
 log (`-141608`, `-141655`) 16 us of it are CPU work before the flush, code this step did not change.
@@ -128,8 +128,46 @@ with the rule added below):**
   card replaced and two reboots; ogles2pi3 measured the same flips on both cards.
 - dEQP-GLES3 can now run on a screen of its own, where the buffers apply (it drew only in a Workbench
   window): `m8-2`'s `FULLSCREEN=1`, `--deqp-visibility=fullscreen` (`ports/deqp/src`).
-- For step 5: the log's "screen buffer 1 at ..., NOT in memory the GPU reaches" is wrong. The screen's
-  own bitmap is in the card's memory, not in the device tree's RAM, and the GPU does write there.
+- The log's "screen buffer 1 at ..., NOT in memory the GPU reaches" was wrong (the screen's own bitmap
+  is in the card's memory, not in the device tree's RAM, and the GPU does write there): removed in
+  step 5.
+
+**Step 5, the texts and release 1.0.3 (2026-12-07, built and run on the A1200):** `OGLES3_RELEASE`
+1.0.3, the library 1.1 dated 07.12.2026, 781,800 bytes (sync 781,940); `v3dglslc3` is 1.0.2's, byte for
+byte. `ogles3.doc` (`ENV:OGLES3/Buffers`, the tag, `aglSwapBuffers`), `<libraries/ogles3.h>`, the
+ReadMe's "New in 1.0.3" (the buffers, the storage buffer fix of step 2) and the texts that name the
+release.
+- **A window changed under the buffers, one bug found and fixed:** `m8_draw`'s new `test_screen_window`
+  moves a context from a Workbench window to one that is all of its private screen, back, and there
+  again, with three buffers and `auto`. The second time the library took the full-screen window for an
+  ordinary one: a copy and one buffer. Once a screen has been through `ChangeScreenBuffer`, its going
+  behind another puts its embedded `BitMap` into its RastPort and RasInfo, the same pixels by another
+  pointer, while its windows keep the first (a program with Intuition alone shows it; without
+  `ChangeScreenBuffer` the pointers stay). `window_is_screen` compared the pointers, now the pixels'
+  addresses (`same_pixels`). The test also sends the screen behind and to the front while the program
+  draws (Amiga+M). **`m8-5`, sync build: 402/0** (`ogles2-m8-5-20261207-180145`; before the fix
+  `-175318`, 394/4: two of the four were the test's own pointer comparison, and its second full screen
+  passed wrongly).
+- **The release's library:** `m6-9` 4/0 (`-180506`; way 5 2,332 fps, so step 1's open point stays as it
+  was). Quake III as in step 4, one run each: one buffer 47.7 fps, `auto` 44.8, three 44.9 (`-180607`,
+  `-180715`, `-180824`). **SDL2's full screen** (`m6-3`, `testgles2` at 640x480): three buffers flip,
+  60.2 fps (`-181026`); one 1,918 (`-180928`).
+- **Quake III's current build costs more with three buffers (2026-12-07, asked by the developer):**
+  `m6-5` still carries the fork's `5e6a9ea` (2026-10-29), so its figures here and in step 4 are that
+  game's. The installed build 298 (`Stuff:Quake3-GLES3`, `quake3-gl2` 1,764,236 bytes), 1920x1080, the whole timedemo `four`,
+  sound off, two runs each in turn (`ogles2-quake3-298-20261207-183247`): 1.0.2 72.6 and 72.5 fps, one
+  buffer 72.5 and 72.3, **three 57.3 and 57.1, `auto` 57.3 twice**; with Paula sound, one run each, one
+  66.7, three 56.4. So 1.0.3 is as fast as 1.0.2 by default, and three cost 21 %: most frames are
+  faster than the 60 Hz refresh, which is their limit.
+- **Open, `auto` and a game faster than the display:** 298 goes to three at its first four looks (the
+  first 16 or so swaps, so while it loads) and keeps them, though the demo then averages 72 fps.
+  Possible: not counting the first seconds, or going back to one. The texts now say what it does. To
+  be settled before `auto` becomes the default. `m6-5` needs the newer game (ioq3-amiga, tag `build-298`).
+- Not run: SDL2's own change between window and full screen (Ctrl+Return could not be sent from the
+  station); `auto` keeping one buffer for want of the card, gic400 or the task. The GLES2 set and dEQP
+  were run in step 4, before `same_pixels`, and not repeated.
+- Left for the release: the archives in `release/dist/` (with the demos zip, 1.0.2's with only
+  `libs/ogles3.library` replaced, and `SHA256SUMS`), on the developer's word.
 
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated
