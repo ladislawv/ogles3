@@ -5,7 +5,7 @@ What this is
 ------------
 Quake III Arena with ioquake3's modern renderer (renderergl2, written for
 OpenGL ES 2.0) on ogles3.library directly, without gl4es in between: the
-released build 298 (github.com/ladislawv/ioq3-amiga, Quake3-GLES3-298.lha),
+released build 299 (github.com/ladislawv/ioq3-amiga, Quake3-GLES3-299.lha),
 its program, modules and shaders unchanged. It plays the demo "four" as a timedemo,
 full screen 640x480, then quits.
 
@@ -46,7 +46,7 @@ Run-M1               the test script
 Play-Quake           Quake III to play (not timed): Execute Play-Quake
 libs/ogles3.library  the library (logs every line at once)
 libs/v3dglslc        the shader compiler
-bin/quake3-gl2       Quake III, build 298
+bin/quake3-gl2       Quake III, build 299
 bin/shaders/         its compiled shaders for 640x480 and 1920x1080
 bin/*.dll            the game modules (also in home/baseq3)
 bin/OGLES3Log        writes the library's log file on request

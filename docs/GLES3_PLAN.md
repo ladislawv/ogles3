@@ -177,7 +177,8 @@ release.
   `tests/a1200/m6-5/cache` removed), and starts from the game's default settings: without a
   `q3config.cfg` of its own it read the installed game's.
 - **Quake III has the buffers in its menu (2026-12-07, the developer's request; in ioq3-amiga, its
-  build 299, packed with 1.0.3's library; not pushed or released yet, so `m6-5` still has 298):** System >
+  build 299, packed with 1.0.3's library and released as `build-299`; `m6-5` has it now: 71.4 fps at 1920x1080,
+  `ogles2-m6-5-20261207-210537`):** System >
   Graphics > Screen Buffers, `r_screenBuffers`, by `OGLES3_CCT_PISTORM_BUFFERS`. On the A1200 with 1.0.3's library, timedemo `four` at 1920x1080, one run
   each: one buffer 71.2 fps, two 46.7, three 57.1 (with vsync 57.4), one with vsync 55.3. Changed in the
   menu to three, two and one, the context made again each time, no flip refused. The package from its own

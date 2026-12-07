@@ -28,14 +28,14 @@ clone_pinned() {
     git -C "$dir" -c advice.detachedHead=false checkout -q "$commit" || { echo "$dir: no commit $commit"; return 1; }
 }
 
-# The released game, for tests/a1200/m6-5: build 298 as its repository has it
+# The released game, for tests/a1200/m6-5: build 299 as its repository has it
 # packed (renderergl2 on ogles3.library, the game modules and the compiled
 # shaders for 640x480 and 1920x1080). ioq3_game DIR: unpacked into DIR
 # (DIR/Quake3-GLES3). Its commit is fetched into the engine's clone, whose
 # checkout stays as it is.
 IOQ3_GAME_URL=${IOQ3_GAME_URL:-https://github.com/ladislawv/ioq3-amiga.git}
-IOQ3_GAME_COMMIT=74a0e8a4471bbaf6aeeda0418537856f2b3fe232 # tag build-298, 2026-12-04
-IOQ3_GAME_LHA=Quake3-GLES3-298.lha
+IOQ3_GAME_COMMIT=a865e839fa982a57a7afa9498028216cc033a0f8 # tag build-299, 2026-12-07
+IOQ3_GAME_LHA=Quake3-GLES3-299.lha
 ioq3_game() {
     local dir=$1 src=$HOME/ioq3-amiga-ogles3 lha
     lha=$(command -v lha || echo "$HOME/tools/bin/lha")

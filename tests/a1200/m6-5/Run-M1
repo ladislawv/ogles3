@@ -1,4 +1,4 @@
-; Run-M1 - ogles2 M6 run 5: Quake III Arena, the released build 298, with
+; Run-M1 - ogles2 M6 run 5: Quake III Arena, the released build 299, with
 ; ioquake3's renderergl2 on ogles3.library directly (no gl4es). See ReadMe.txt.
 ;   CD to this directory, then:   Execute Run-M1
 ;   With the game elsewhere:       Execute Run-M1 Q3DATA=<the directory with baseq3>

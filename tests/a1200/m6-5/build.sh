@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fills the ogles2-m6-5 package directory ($1): Quake III Arena with
 # ioquake3's renderergl2 on ogles3.library directly (no gl4es), the released
-# build 298 (ports/ioq3/sources.sh, ioq3_game: the game, its modules and its
+# build 299 (ports/ioq3/sources.sh, ioq3_game: the game, its modules and its
 # compiled shaders for 640x480 and 1920x1080, as packed for users), with this
 # copy's library and on-target shader compiler. Other modes or settings
 # compile their shaders at their first start, into cache/. The game data
