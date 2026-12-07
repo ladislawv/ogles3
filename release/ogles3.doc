@@ -190,7 +190,7 @@ ogles3.library/--background--                   ogles3.library/--background--
                        at every fourth frame; 4 of the last 8 looks are
                        enough. Frames in which a program loads (makes
                        textures or shaders, or takes over 0.1 s) do not
-                       count (since 1.0.3: they did).
+                       count (in release 1.0.3 they did).
                        With 3 the rate is at most the display's.
                        auto needs VideoCore.card 2.0 and gic400.library 1.3
                        or later, else it stays at 1; the log says why.
