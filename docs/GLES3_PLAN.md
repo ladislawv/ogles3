@@ -195,6 +195,10 @@ release.
   1920x1080: its own 1.2 loaded, three buffers 57.2 fps, one 70.7; with 1.1 held open by another program, 1.1
   and no buffers, 69.0; with 1.2 in `LIBS:` and none in `libs/`, three buffers 57.4. Not run: the rest of the test set with the rebuilt library, whose only
   change is the number.
+- **The test packages put the installed `OGLES3Cache:` back (2026-12-07):** the 22 `Run-M1` scripts that point it
+  at their `cache/` removed the assign at their end, so until a reboot the station had none; now
+  `SYS:OGLES3Cache` (Install-ogles3's) is assigned again if it exists. The lines were tried on the A1200 by
+  themselves. A run stopped halfway still leaves the package's.
 - Not run: SDL2's own change between window and full screen (Ctrl+Return could not be sent from the
   station); `auto` keeping one buffer for want of the card, gic400 or the task. The GLES2 set and dEQP
   were run in step 4, before `same_pixels`, and not repeated.
