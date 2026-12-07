@@ -40,6 +40,7 @@ done
 VER=$(sed -n 's/^#define OGLES3_LIB_VERSION *\([0-9]*\).*/\1/p' "$REPO/ogles3/ogles3_internal.h")
 REV=$(sed -n 's/^#define OGLES3_LIB_REVISION *\([0-9]*\).*/\1/p' "$REPO/ogles3/ogles3_internal.h")
 VERSION=$VER.$REV
+CREV=$(sed -n 's/^#define OGLES3_COMPILER_REVISION *\([0-9]*\).*/\1/p' "$REPO/ogles3/ogles3_internal.h")
 # the archives' name: the release (OGLES3_RELEASE), which may be newer than the library's version.revision
 RELEASE=$(sed -n 's/^#define OGLES3_RELEASE *"\([^"]*\)".*/\1/p' "$REPO/ogles3/ogles3_internal.h")
 RELEASE=${RELEASE:-$VERSION}
@@ -53,13 +54,13 @@ make -C "$REPO" B="$B" vbcc > /dev/null
     echo "needs $V/v3dglslc.stripped and $V/host/v3dglslc (tools/v3dglslc/build_m68k.sh, build_host.sh)"
     exit 1
 }
-# The compiler's $VER is the library's version (build_m68k.sh), which
+# The compiler's $VER has its own revision (build_m68k.sh), which
 # Install-ogles3 compares the installed compiler with.
-LC_ALL=C grep -aq "\$VER: v3dglslc3 $VERSION " "$V/v3dglslc.stripped" ||
-    { echo "$V/v3dglslc.stripped is not v3dglslc3 $VERSION: build_m68k.sh again"; exit 1; }
+LC_ALL=C grep -aq "\$VER: v3dglslc3 $VER.$CREV " "$V/v3dglslc.stripped" ||
+    { echo "$V/v3dglslc.stripped is not v3dglslc3 $VER.$CREV: build_m68k.sh again"; exit 1; }
 [ "$(grep -c "Version >NIL: LIBS:" "$HERE/Install-ogles3")" = \
-  "$(grep -cE "Version >NIL: LIBS:(ogles3.library|v3dglslc3) $VER $REV FILE" "$HERE/Install-ogles3")" ] ||
-    { echo "Install-ogles3 compares LIBS: with another version than $VER $REV"; exit 1; }
+  "$(grep -cE "Version >NIL: LIBS:(ogles3.library $VER $REV|v3dglslc3 $VER $CREV) FILE" "$HERE/Install-ogles3")" ] ||
+    { echo "Install-ogles3 compares LIBS: with another version than $VER $REV (v3dglslc3: $VER $CREV)"; exit 1; }
 
 rm -rf "$R" "$OUT/ogles3-$RELEASE.lha" "$OUT/work"
 mkdir -p "$R"/{Libs,C,Examples,SDK/include,SDK/lib,SDK/doc,SDK/examples,licences/Mesa} "$OUT/work"

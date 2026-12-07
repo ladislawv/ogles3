@@ -19,10 +19,16 @@ extern "C" {
  * (exec keeps one library of a name); one in use cannot be replaced. FALSE
  * if there is none. */
 BOOL OGLES3Open(void);
+/* The same, for a program that needs a newer library than any of this ABI:
+ * an older installed one is passed over for the program's own. (1, 2) is
+ * release 1.0.3's, the first with OGLES3_CCT_PISTORM_BUFFERS. FALSE if there
+ * is none, or an older one is in use; OGLES3Open() may then still open that. */
+BOOL OGLES3OpenVersion(ULONG version, ULONG revision);
 void OGLES3Close(void);
 #ifndef OGLES3_NO_OGLES2_NAMES /* ogles2.library 1.x's names (<libraries/ogles3.h>) */
 #define OGLES2Open  OGLES3Open
 #define OGLES2Close OGLES3Close
+#define OGLES2OpenVersion OGLES3OpenVersion
 #define OGLES2Base  OGLES3Base
 #endif
 

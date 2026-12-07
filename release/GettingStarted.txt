@@ -1,4 +1,4 @@
-Getting started with ogles3.library 1.1 (release 1.0.3)
+Getting started with ogles3.library 1.2 (release 1.0.3)
 =====================================================
 
 How to write, build, debug and ship an AmigaOS 3.x program that draws with
@@ -97,7 +97,7 @@ ogles3.doc lists), 30 and 31 give 3.1. In a 3.1 context shaders may be
 storage buffers, images, atomic counters, indirect draws and program
 pipelines are there, as are ES 3.0's instancing, uniform buffers,
 transform feedback, multisampled framebuffer objects and the rest.
-GL_VERSION reads "OpenGL ES 3.1 ogles3.library 1.1".
+GL_VERSION reads "OpenGL ES 3.1 ogles3.library 1.2".
 
 
 3. Building
@@ -128,7 +128,9 @@ vbcc:
 The program needs a 68020 and an FPU, which Emu68 always provides.
 OGLES3Open() itself refuses a library older than the headers you built
 with (its function table must be at least as large), so a program built
-with this SDK runs on ogles3.library 1.1 or newer.
+with this SDK runs on ogles3.library 1.1 or newer. If it needs what came
+with 1.2 (double and triple buffering), call OGLES3OpenVersion(1, 2)
+instead: an installed 1.1 is then passed over for the one in your libs/.
 
 
 4. Windows, screens and input

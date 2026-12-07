@@ -42,14 +42,26 @@ static void expunge_unused(void)
 
 BOOL OGLES3Open(void)
 {
+    return OGLES3OpenVersion(OGLES3_VERSION, 0);
+}
+
+static BOOL new_enough(ULONG version, ULONG revision)
+{
+    return OGLES3Base->lib_Version > version ||
+           (OGLES3Base->lib_Version == version && OGLES3Base->lib_Revision >= revision);
+}
+
+BOOL OGLES3OpenVersion(ULONG version, ULONG revision)
+{
     const struct OGLES3Dispatch *d;
     unsigned i;
 
     if (OGLES3Base && OGLES3Dispatch)
-        return TRUE;
+        return new_enough(version, revision);
     for (i = 0; i < sizeof(where) / sizeof(where[0]); i++) {
-        /* OpenLibrary also fails for one in memory older than OGLES3_VERSION */
-        if (!OGLES3Base && !(OGLES3Base = OpenLibrary((CONST_STRPTR)where[i], OGLES3_VERSION))) {
+        /* OpenLibrary also fails for one in memory of an older version; the
+         * revision is ours to compare */
+        if (!OGLES3Base && !(OGLES3Base = OpenLibrary((CONST_STRPTR)where[i], version))) {
             expunge_unused();
             continue;
         }
@@ -57,7 +69,8 @@ BOOL OGLES3Open(void)
         /* abiVersion must be EQUAL: a different value means the entries mean
          * something else. structSize "at least mine": a newer library only
          * appends entries (plan section 6.7). */
-        if (d && d->abiVersion == OGLES3_DISPATCH_ABI_VERSION && d->structSize >= sizeof(struct OGLES3Dispatch)) {
+        if (new_enough(version, revision) && d && d->abiVersion == OGLES3_DISPATCH_ABI_VERSION &&
+            d->structSize >= sizeof(struct OGLES3Dispatch)) {
             OGLES3Dispatch = d;
             return TRUE;
         }

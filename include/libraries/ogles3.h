@@ -18,8 +18,8 @@ extern "C" {
 
 #define OGLES3NAME "ogles3.library"
 
-/* Minimum library version a client opens (OpenLibrary). A client may define
- * a higher one on its compile line when it needs newer entry points. */
+/* The library version OGLES3Open() asks for, built into the import library; a
+ * program that needs a newer one calls OGLES3OpenVersion(). */
 #ifndef OGLES3_VERSION
 #define OGLES3_VERSION 1
 #endif

@@ -9,8 +9,8 @@ buffer, three once the renders are long). The plan, with the differences to ogle
 steps and the tests, is in ogles2pi3 (branch `ogles2pi3-beta`), `docs/DEVELOPMENT_PLAN.md` §13,
 "Plan: the same for ogles3"; how it works and what was measured in its §7.2, from "Page flipping
 revisited" on. The code to port is ogles2pi3's `bb31837`. Decided: one buffer stays the default
-(`auto` as the default later, in both libraries together); release 1.0.3 with the library still 1.1
-and `v3dglslc3` unchanged, as 1.0.2; test builds may go into the A1200's `LIBS:`, the installed
+(`auto` as the default later, in both libraries together); release 1.0.3 with `v3dglslc3` unchanged, as
+1.0.2, and the library 1.2 (first planned as still 1.1; changed the same day, "The library is 1.2" below); test builds may go into the A1200's `LIBS:`, the installed
 library kept beside them.
 **Step 1, two and three buffers (2026-12-07, built and run on the A1200):** ogles2pi3's
 `bb31837` without `auto` (step 3) and without its backends: `display.c` (the buffers, the flip task,
@@ -183,6 +183,17 @@ release.
   menu to three, two and one, the context made again each time, no flip refused. The package from its own
   drawer, its library copied to `LIBS:`: all 213 programs from its `shaders/`, 71.2 fps, three buffers 57.1 (640x480: 59.6); the A1200's
   installed older library (764,736 bytes) ignores the tag, 71.0.
+- **The library is 1.2 in release 1.0.3 (2026-12-07, the developer's decision):** 1.0.1's to 1.0.3's were all
+  1.1, so a program could not tell them apart, and Quake III 299 took an older one in `LIBS:` before its own
+  in `libs/`. New in the import library: `OGLES3OpenVersion(version, revision)`, which passes over an older
+  one as `OGLES3Open` does one of another ABI; `OGLES3Open` is as before (programs built with this SDK still
+  run on 1.1). The compiler has its own revision now (`OGLES3_COMPILER_REVISION`, 1), so `v3dglslc3` stays
+  1.0.1's byte for byte, and the caches with it. (`OGLES3_VERSION` on a program's compile line, as the autodoc
+  had it, never did anything: the opener is in `libogles3.a`.) Quake III asks for 1.2, else takes what there
+  is. All of 1.0.3's archives and 299 rebuilt. On the A1200 with 1.1 (19.11.2026) in `LIBS:`, 299 from its own drawer,
+  1920x1080: its own 1.2 loaded, three buffers 57.2 fps, one 70.7; with 1.1 held open by another program, 1.1
+  and no buffers, 69.0; with 1.2 in `LIBS:` and none in `libs/`, three buffers 57.4. Not run: the rest of the test set with the rebuilt library, whose only
+  change is the number.
 - Not run: SDL2's own change between window and full screen (Ctrl+Return could not be sent from the
   station); `auto` keeping one buffer for want of the card, gic400 or the task. The GLES2 set and dEQP
   were run in step 4, before `same_pixels`, and not repeated.

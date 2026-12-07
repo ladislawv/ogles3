@@ -23,9 +23,15 @@
 /* ogles3.library 1.0 (2026-10-28): the ogles2.library 1.3 work with OpenGL
  * ES 3.0 and 3.1 (docs/GLES3_PLAN.md), a library of its own beside
  * ogles2.library 1.x. */
+/* 1.2 (release 1.0.3): the screen buffers; no new entries. For programs that
+ * ask for them by OGLES3OpenVersion(1, 2). */
 #define OGLES3_LIB_VERSION  1
-#define OGLES3_LIB_REVISION 1
+#define OGLES3_LIB_REVISION 2
 #define OGLES3_LIB_DATE     "07.12.2026"
+/* v3dglslc3's revision (its version is the library's): its own, so that a new
+ * library does not need a new compiler, whose new id would have every cache
+ * compiled again. */
+#define OGLES3_COMPILER_REVISION 1
 /* the release's name (its archives, release/build_release.sh): a release may
    rebuild a library without a new version.revision */
 #define OGLES3_RELEASE      "1.0.3"

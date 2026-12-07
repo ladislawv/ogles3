@@ -9,7 +9,7 @@ It is the same API that phones, browsers and game engines use, and the same `agl
 AmigaOS 4's ogles2.library has: OpenGL ES 2.0, 3.0 and 3.1 code from Linux, Android, the web or
 OS4 compiles and runs on the classic Amiga.
 
-**Version 1.1, release 1.0.3.** New in 1.0.3: double and triple buffering full screen, without
+**Version 1.2, release 1.0.3.** New in 1.0.3: double and triple buffering full screen, without
 tearing (`ENV:OGLES3/Buffers auto` for the programs you have, the tag `OGLES3_CCT_PISTORM_BUFFERS`
 for new ones; off by default), and a fragment shader's writes into storage buffers no longer lost
 after a frame still being drawn. New in 1.0.2: the picture undefined after `aglSwapBuffers`

@@ -22,7 +22,7 @@ ogles3.library/--background--                   ogles3.library/--background--
        their standard names, and the agl* context calls described here.
 
    VERSION
-       ogles3.library 1.1, release 1.0.3 (known issue: see CONFORMANCE).
+       ogles3.library 1.2, release 1.0.3 (known issue: see CONFORMANCE).
        It is a library of its own, beside ogles2.library 1.x (OpenGL ES
        2.0), which it does not replace: programs built for ogles2 keep
        using that. Their files do not meet either: ogles3's compiler is
@@ -85,7 +85,7 @@ ogles3.library/--background--                   ogles3.library/--background--
        A context is OpenGL ES 3.1 unless OGLES3_CCT_PISTORM_ES_VERSION asks
        for another: 20 gives OpenGL ES 2.0, 30 and 31 give 3.1 (the
        highest the library has). GL_VERSION reads "OpenGL ES 3.1
-       ogles3.library 1.1" ("OpenGL ES 2.0 ..." in a 2.0 context), and
+       ogles3.library 1.2" ("OpenGL ES 2.0 ..." in a 2.0 context), and
        GL_SHADING_LANGUAGE_VERSION "OpenGL ES GLSL ES 3.10" ("1.00"). A
        3.1 context takes GLSL ES 1.00, 3.00 and 3.10 shaders; a 2.0 context
        1.00 only. Contexts share objects only with contexts of their own
@@ -332,17 +332,22 @@ ogles3.library/OGLES3Open                           ogles3.library/OGLES3Open
 
    NAME
        OGLES3Open -- open ogles3.library for this program (import library)
+       OGLES3OpenVersion -- the same, at least a given version.revision
 
    SYNOPSIS
        success = OGLES3Open()
 
        BOOL OGLES3Open(void);
 
+       success = OGLES3OpenVersion(version, revision)
+
+       BOOL OGLES3OpenVersion(ULONG version, ULONG revision);
+
    FUNCTION
        Opens ogles3.library and fetches its dispatch table. It tries, in
-       order, and takes the first that opens, is at least version
-       OGLES3_VERSION (default 1) and has this import library's dispatch
-       ABI:
+       order, and takes the first that opens, is new enough (OGLES3Open:
+       version 1; OGLES3OpenVersion: version.revision) and has this import
+       library's dispatch ABI:
            ogles3.library            (in memory, or LIBS:)
            PROGDIR:libs/ogles3.library
            PROGDIR:ogles3.library
@@ -360,8 +365,14 @@ ogles3.library/OGLES3Open                           ogles3.library/OGLES3Open
                  found or usable; no other function may be called then.
 
    NOTES
-       Sets OGLES3Base. Define OGLES3_VERSION on the compile line to require
-       a newer library.
+       Sets OGLES3Base. Ask for a revision when the program needs what came
+       with it, and ship that library in libs/: OGLES3OpenVersion(1, 2) for
+       OGLES3_CCT_PISTORM_BUFFERS (release 1.0.3; the releases 1.0.1 and
+       1.0.2 are both 1.1). To use an older library rather than none:
+           if (!OGLES3OpenVersion(1, 2) && !OGLES3Open()) fail();
+       With the library already open, OGLES3OpenVersion only says whether
+       it is new enough. OGLES3OpenVersion is in the import library since
+       release 1.0.3 and works with every ogles3.library.
 
    SEE ALSO
        OGLES3Close()
