@@ -1,7 +1,7 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
 **Screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
-developer; steps 1 to 5 done the same day; the archives built and tested, not yet in `release/dist/`).** Optional double
+developer; steps 1 to 5 done the same day; released as `v1.0.3`).** Optional double
 and triple buffering on the library's own screen and in a window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
 buffer's speed: `OGLES3_CCT_PISTORM_BUFFERS` 2 or 3, `ENV:OGLES3/Buffers` 1, 2, 3 or `auto` (one
 buffer, three once the renders are long). The plan, with the differences to ogles2 (above all
@@ -197,8 +197,9 @@ release.
 - Not run: SDL2's own change between window and full screen (Ctrl+Return could not be sent from the
   station); `auto` keeping one buffer for want of the card, gic400 or the task. The GLES2 set and dEQP
   were run in step 4, before `same_pixels`, and not repeated.
-- Left for the release: the archives in `release/dist/` (with the demos zip, 1.0.2's with only
-  `libs/ogles3.library` replaced, and `SHA256SUMS`), on the developer's word.
+- **Released (2026-12-07, the developer's word):** 1.0.3's archives in `release/dist/` (the demos zip is
+  1.0.2's with `libs/ogles3.library` and the version in its ReadMe replaced; not run again on the A1200),
+  `es32` pushed, and the GitHub release `v1.0.3`, the first there since `v1.0`.
 
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated
