@@ -39,6 +39,13 @@ Tried in scratch builds, not kept: `OGLES3Display` padded so that the context's 
 their places in the cache lines, 2,360-2,368; the display at the context's end and every other field
 at 1.0.2's offset, 2,332-2,340. So the fields' places are part of it at most; the cause is not
 found. To be judged by Quake III and the demos with one buffer against 1.0.2 (step 4).
+**Found by step 2's checks, a bug of the releases up to 1.0.2, fixed:** a fragment shader's writes to storage
+buffers, atomic counters (and images, by the same flag) were lost in a frame that followed a render
+left running: finishing that render (`job.c`, `after_render`) cleared `job_storage`, by then the open
+job's, which was then left running too and its caches never cleaned. Now cleared only with the
+submission lock held, by the storing job's own render. 1.0.2 loses the first of four frames' 4,096
+counts, with one buffer (`ogles2-m8-5-20261207-144110`, 378/3; `-143537` this library before the
+fix). For 1.0.3's "New in".
 
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated

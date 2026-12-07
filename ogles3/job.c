@@ -901,10 +901,14 @@ static void after_render(struct OGLES3Context *ctx, struct OGLES3Framebuffer *fb
     ctx->sum_post += (double)(ULONG)(ogles2_clock_us() - t0);
     /* Fragment shaders stored into storage buffers (ES 3.1): the TMU's
      * writes cleaned to memory, as the kernel does for a job Mesa flags
-     * needs_flush (such a job is never left running: may_defer). */
-    if (ctx->job_storage) {
-        if (holds_lock)
-            v3d_clean_caches();
+     * needs_flush (such a job is never left running: may_defer). Only with
+     * the lock held: a render left running has none, and the flag is then
+     * the open job's, whose flush finishes that render first. Cleared here
+     * for it, the open job was left running and its writes were lost (the
+     * first such frame after one left running: m8_draw's test_screen,
+     * 2026-12-07; releases up to 1.0.2). */
+    if (holds_lock && ctx->job_storage) {
+        v3d_clean_caches();
         ctx->job_storage = FALSE;
     }
     if (holds_lock)
