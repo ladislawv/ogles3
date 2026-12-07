@@ -159,10 +159,23 @@ release.
   buffer 72.5 and 72.3, **three 57.3 and 57.1, `auto` 57.3 twice**; with Paula sound, one run each, one
   66.7, three 56.4. So 1.0.3 is as fast as 1.0.2 by default, and three cost 21 %: most frames are
   faster than the 60 Hz refresh, which is their limit.
-- **Open, `auto` and a game faster than the display:** 298 goes to three at its first four looks (the
-  first 16 or so swaps, so while it loads) and keeps them, though the demo then averages 72 fps.
-  Possible: not counting the first seconds, or going back to one. The texts now say what it does. To
-  be settled before `auto` becomes the default. `m6-5` needs the newer game (ioq3-amiga, tag `build-298`).
+- **`auto` stays as it was: one that goes both ways was built, watched and dropped (2026-12-07, the
+  developer's decision).** 1.0.3's `auto` puts 298 on three buffers at its first four looks (the first 16
+  or so swaps, while it loads) and keeps them, 57.3 fps though the game averages 72 on one; the texts
+  say so. The other one, without vsync: three while the frames' average over half a second is over a
+  refresh, else one; from three, one buffer tried for a tenth of a second and kept if the frames are 5 %
+  under a refresh; the three buffers kept, the frames drawn into the one on display, so that only the
+  first change costs 100 ms. Its checks passed (`m6-9` 9/0 `ogles2-m6-9-20261207-190854`, `m8-5` 402/0
+  `-191003`) and 298 ran at 63 to 68 fps (`PROBE=-`: 67.9 `-191615`; one buffer 71.3 `-191508`, 1.0.2
+  70.9 `-191734`), with two to four frames of 36 to 57 ms (`-191349`) that one buffer does not have
+  (`-191917`). **The developer watching 298 at 1920x1080, the demo four times: tearing with one buffer
+  (71.1 fps, `-194803`) and with that `auto` both times (63.2 `-194910`, 65.0 `-195132`, about half of
+  the frames on one buffer); none with three (57.3, `-195020`).** A game around the display's rate
+  tears as soon as `auto` leaves three, so there is no way back.
+- **`m6-5` has the released build 298** (`ports/ioq3/sources.sh`, `ioq3_game`: its repository's
+  `Quake3-GLES3-298.lha` at tag `build-298`, the shaders with it; the old game's 680 in
+  `tests/a1200/m6-5/cache` removed), and starts from the game's default settings: without a
+  `q3config.cfg` of its own it read the installed game's.
 - Not run: SDL2's own change between window and full screen (Ctrl+Return could not be sent from the
   station); `auto` keeping one buffer for want of the card, gic400 or the task. The GLES2 set and dEQP
   were run in step 4, before `same_pixels`, and not repeated.

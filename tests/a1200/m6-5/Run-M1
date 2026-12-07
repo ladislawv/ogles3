@@ -1,5 +1,5 @@
-; Run-M1 - ogles2 M6 run 5: Quake III Arena with ioquake3's GLES2 renderer
-; on ogles3.library directly (no gl4es). See ReadMe.txt.
+; Run-M1 - ogles2 M6 run 5: Quake III Arena, the released build 298, with
+; ioquake3's renderergl2 on ogles3.library directly (no gl4es). See ReadMe.txt.
 ;   CD to this directory, then:   Execute Run-M1
 ;   With the game elsewhere:       Execute Run-M1 Q3DATA=<the directory with baseq3>
 ;   (Not found there, Stuff:Quake3-GLES2 and Stuff:Quake3-GLES3 are tried: the
@@ -73,13 +73,15 @@ Assign OGLES3Cache: M6R5:cache
 Avail FLUSH >NIL:
 SetEnv OGLES3/LogFile M6R5:results/ogles2.log
 Delete M6R5:home/baseq3/screenshots ALL QUIET >NIL:
-; Settings of an earlier run do not carry over (CLAUDE.md: a clean comparison).
-Delete M6R5:home/baseq3/q3config.cfg QUIET >NIL:
+; The game's default settings: those of an earlier run do not carry over
+; (CLAUDE.md: a clean comparison), nor those in the game's own drawer, which it
+; would read without a q3config.cfg here.
+Echo "// m6-5: the defaults" >M6R5:home/baseq3/q3config.cfg
 ; The modules load from the current directory.
 CD M6R5:bin
 
 Echo "Quake III's demo 'four' as a timedemo, full screen 640x480, with"
-Echo "  ioquake3's GLES2 renderer (its shaders come compiled in cache/). The"
+Echo "  ioquake3's GLES2 renderer (its shaders come compiled in bin/shaders/). The"
 Echo "  demo plays as fast as it can and the game quits."
 ; Probes T and P (ogles3_internal.h): the deletes and the context's end
 ; step by step, and the timing every 256 frames.
