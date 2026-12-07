@@ -23,6 +23,7 @@
 #include <exec/memory.h>
 #include <graphics/gfx.h>
 #include <graphics/displayinfo.h>
+#include <dos/var.h>
 #include <intuition/intuition.h>
 #include <intuition/screens.h>
 #include <cybergraphx/cybergraphics.h>
@@ -4380,6 +4381,84 @@ static void test_screen(ULONG mode, int n, int keep)
     aglDestroyContext(ctx);
 }
 
+/* ENV:OGLES3/Buffers auto (the variable put back after; Pi 4 with
+ * VideoCore.card 2.0, elsewhere auto keeps one buffer): frames that draw a
+ * little leave the screen's one bitmap on display; frames of only a small
+ * glBlitFramebuffer, which have no long render, bring three buffers too, the
+ * CPU writing into the picture on display otherwise. The colour preserved:
+ * every blit's square is there at the end, those before the switch too. */
+static void test_screen_auto(ULONG mode)
+{
+    static const GLfloat red[4] = { 1, 0, 0, 1 };
+    static const GLint iv[4] = { 0, 0, 0, 0 };
+    static const GLuint uv[4] = { 0, 0, 0, 0 };
+    char old[16];
+    LONG had = GetVar((STRPTR) "OGLES3/Buffers", (STRPTR)old, sizeof(old), GVF_GLOBAL_ONLY);
+    struct BitMap *one;
+    GLuint p, fb, t;
+    ULONG e = 0;
+    void *ctx;
+    int k, ok = 1, at = -1;
+    scr_win = 0;
+    SetVar((STRPTR) "OGLES3/Buffers", (STRPTR) "auto", 4, GVF_GLOBAL_ONLY);
+    ctx = aglCreateContextTags2(&e, OGLES3_CCT_MODEID, mode, OGLES3_CCT_PISTORM_ES_VERSION, 30,
+                                OGLES3_CCT_PISTORM_SWAP_BEHAVIOR, OGLES3_SWAP_PRESERVED,
+                                OGLES3_CCT_PISTORM_GET_WINDOW, (ULONG)&scr_win, TAG_DONE);
+    if (had >= 0)
+        SetVar((STRPTR) "OGLES3/Buffers", (STRPTR)old, had, GVF_GLOBAL_ONLY);
+    else
+        DeleteVar((STRPTR) "OGLES3/Buffers", GVF_GLOBAL_ONLY);
+    if (!ctx || !scr_win) {
+        check(0, "screen, auto: a context on a 640x480 screen");
+        if (ctx)
+            aglDestroyContext(ctx);
+        return;
+    }
+    aglMakeCurrent(ctx);
+    p = program("es3rt");
+    glGenFramebuffers(1, &fb);
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 16, 16);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    glViewport(0, 0, 16, 16);
+    rt_uniforms(p, red, iv, uv, 0.0f);
+    draw_cover(p);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, SW, SH);
+    glClearColor(0, 0, 1, 1);
+    one = scr_win->WScreen->ViewPort.RasInfo->BitMap;
+    for (k = 0; k < 40; k++) {
+        glClear(GL_COLOR_BUFFER_BIT);
+        aglSwapBuffers();
+        Delay(2); /* a flip would have landed */
+        ok = scr_win->WScreen->ViewPort.RasInfo->BitMap == one && ok;
+    }
+    check(ok && glGetError() == GL_NO_ERROR, "screen, auto: light frames stay on one buffer");
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
+    for (k = 0; k < 40; k++) {
+        int x = 20 + k % 10 * 60, y = 100 + k / 10 * 60;
+        glBlitFramebuffer(0, 0, 16, 16, x, y, x + 32, y + 32, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        aglSwapBuffers();
+        Delay(2);
+        if (at < 0 && scr_win->WScreen->ViewPort.RasInfo->BitMap != one)
+            at = k;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    Delay(50);
+    printf("     another buffer on display from blit %d of 40 on\n", at + 1);
+    check(at > 0 && glGetError() == GL_NO_ERROR, "screen, auto: frames of only a blit bring three buffers");
+    for (k = 0, ok = 1; k < 40; k++)
+        ok = shown_is(36 + k % 10 * 60, 116 + k / 10 * 60, 255, 0, 0) && ok;
+    check(ok && shown_is(10, 10, 0, 0, 255) && glGetError() == GL_NO_ERROR,
+          "screen, auto: the 40 blits' squares kept through the switch");
+    glDeleteFramebuffers(1, &fb);
+    glDeleteTextures(1, &t);
+    glDeleteProgram(p);
+    aglDestroyContext(ctx);
+}
+
 static void test_screens(void)
 {
     ULONG mode;
@@ -4390,10 +4469,12 @@ static void test_screens(void)
     }
     if ((mode = screen_mode()) == (ULONG)INVALID_ID)
         check(0, "screen: a 640x480 BGRA32 or RGBA32 mode");
-    else
+    else {
         for (n = 1; n <= 3; n++)
             for (keep = 1; keep >= 0; keep--)
                 test_screen(mode, n, keep);
+        test_screen_auto(mode);
+    }
     CloseLibrary(CyberGfxBase);
 }
 

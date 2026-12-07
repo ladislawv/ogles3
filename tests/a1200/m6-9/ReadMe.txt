@@ -23,8 +23,9 @@ Then ogles3.library draws the same bar (bin/m6_vsync), with as many squares
 as the way's number:
   5, 7 vsync off        6, 8 vsync on
   9 three screen buffers        10 two screen buffers
-9 and 10 must not tear. Two checks of the screen buffers follow, PASS or
-FAIL in results/2-vsync.txt.
+  11 one buffer, then three once the pictures take long (Buffers auto)
+9 and 10 must not tear. The checks of the screen buffers are PASS or FAIL in
+results/2-vsync.txt.
 
 How to run by hand
 ------------------

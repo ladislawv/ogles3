@@ -1,7 +1,7 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
 **Next: screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
-developer; steps 1 and 2 of 5 built and run the same day; step 3, `auto`, next).** Optional double
+developer; steps 1 to 3 of 5 built and run the same day; step 4, regression and speed, next).** Optional double
 and triple buffering on the library's own screen and in a window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
 buffer's speed: `OGLES3_CCT_PISTORM_BUFFERS` 2 or 3, `ENV:OGLES3/Buffers` 1, 2, 3 or `auto` (one
 buffer, three once the renders are long). The plan, with the differences to ogles2 (above all
@@ -17,8 +17,8 @@ library kept beside them.
 `flip_shown`, the lock spared during a flip), `job.c` (`ogles2_display_ready` before the submission
 lock, `sb_drawn`, `ogles2_job_render_done`), `frame.c` (the swap; `set_window` takes the buffers
 down and makes them again), `context.c` (the tag; another value than 1, 2 or 3 is `BAD_TAGS`),
-`copy.c`, `<libraries/ogles3.h>`. `ENV:OGLES3/Buffers` takes 1, 2 or 3; `auto` is logged and ignored
-until step 3. `probe_bitmap` now keeps `d->bprow`, which `open_buffers` compares with. Taken from
+`copy.c`, `<libraries/ogles3.h>`. `ENV:OGLES3/Buffers` takes 1, 2 or 3 (`auto`:
+step 3). `probe_bitmap` now keeps `d->bprow`, which `open_buffers` compares with. Taken from
 step 2 already, because the test package `m6-9` is a sync build: `flip_call` holds the log's file
 (`ogles2_log_hold`) while it locks the next buffer and while `ChangeScreenBuffer` runs, and releases
 it under `Forbid`, so that the flip task writes no file; a spared lock neither holds nor releases.
@@ -37,7 +37,7 @@ log (`-141608`, `-141655`) 16 us of it are CPU work before the flush, code this 
 Tried in scratch builds, not kept: `OGLES3Display` padded so that the context's later fields keep
 their places in the cache lines, 2,360-2,368; the display at the context's end and every other field
 at 1.0.2's offset, 2,332-2,340. So the fields' places are part of it at most; the cause is not
-found. With step 2's library one run each, 2,363 against 2,394 (1 %). To be judged by Quake III and
+found. With step 2's library one run each, 2,363 against 2,394 (1 %); step 3's 2,372 (one run). To be judged by Quake III and
 the demos with one buffer against 1.0.2 (step 4).
 **Step 2, the CPU's paths (2026-12-07, built and run on the A1200):** `ogles2_display_write`
 (`glBlitFramebuffer` into the screen) waits for its buffer (`ogles2_display_ready`, with the shown
@@ -63,6 +63,22 @@ job's, which was then left running too and its caches never cleaned. Now cleared
 submission lock held, by the storing job's own render. 1.0.2 loses the first of four frames' 4,096
 counts, with one buffer (`ogles2-m8-5-20261207-144110`, 378/3; `-143537` this library before the
 fix). For 1.0.3's "New in".
+**Step 3, `ENV:OGLES3/Buffers auto` (2026-12-07, built and run on the A1200):** as in ogles2pi3: one
+buffer; at every fourth swap the flip task looks once, 3/4 of a refresh after the render's start,
+whether it is still running; when four of the last eight looks found it so, `aglSwapBuffers` finishes
+the frame and makes three buffers, kept until the context goes or its window changes. One buffer
+stays, with the reason in the log, without VideoCore.card 2.0 and an open gic400.library 1.3 (or
+later ones), or without the task. One rule more than there: a frame with a `glBlitFramebuffer` into the screen
+(`au_blit`, set by `ogles2_display_write`) counts as a look that found the render running, since the
+CPU wrote into the picture on display. The tag has no value for `auto`. Normal build 781,060 bytes
+(sync 781,200), no new warnings. **`m6-9`, normal build** (`ogles2-m6-9-20261207-150406`), all 4
+checks PASS: `m6_vsync`'s new way 11, vsync off, light frames 2,159 fps on one buffer, heavy ones of
+49 ms bring three, light ones then 61 fps, 64 squares of a preserved colour kept through the switch;
+the switch took 16 ms (25 ms in `m8-5`). **`m8-5`, sync build: 384/0** (`ogles2-m8-5-20261207-150506`),
+with `m8_draw`'s new `test_screen_auto`: light frames keep the one bitmap, frames of only a blit have
+another on display from the 18th on, all 40 blits kept. The control, step 2's library, fails the
+blits' switch alone (`-150640`, 383/1). Not run: the cases where `auto` keeps one buffer for want of
+the card, gic400 or the task, and `auto` in a game (Quake III, step 4).
 
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated

@@ -805,6 +805,17 @@ struct OGLES3Display
     struct Message fl_shown[3];
     ULONG fl_base[3];
     ULONG fl_early, fl_not_early;
+    /* ENV:OGLES3/Buffers auto (display.c): one buffer until the renders of
+     * the screen take too long for it, then three. au_on: one buffer, every
+     * fourth frame's render looked at by the flip task au_limit us after its
+     * start; the last eight looks (a bit set: still running), all looks and
+     * those still running. A frame with a blit into the screen (au_blit)
+     * counts as still running. */
+    BOOL sb_auto, au_on, au_blit;
+    UBYTE au_count;
+    volatile UBYTE au_seen;
+    ULONG au_limit;
+    volatile ULONG au_looks, au_over;
     BOOL cpu_dirty;                 /* the CPU wrote pixels the display reads, no cache clean since */
     double fl_render_us, fl_call_us;
 };
@@ -1109,6 +1120,11 @@ void ogles2_display_clean(struct OGLES3Display *d);
  * its private screen). The job finished, nothing locked. */
 void ogles2_display_buffers_off(struct OGLES3Display *d);
 void ogles2_display_buffers_on(struct OGLES3Display *d);
+/* ENV:OGLES3/Buffers auto, in aglSwapBuffers while au_on: a look at the
+ * frame now and then (running: its render of the screen, by frame number);
+ * TRUE: the switch to three buffers is due, made with the render done. */
+BOOL ogles2_display_auto_look(struct OGLES3Display *d, BOOL running, UBYTE frame);
+void ogles2_display_auto_switch(struct OGLES3Display *d, BOOL preserve);
 /* glReadPixels: w x h pixels from (x, y) (GL's origin, the bottom-left),
  * clipped by the caller, as RGBA bytes, bottom row first, `stride` apart. */
 void ogles2_display_read(struct OGLES3Display *d, UWORD x, UWORD y, UWORD w, UWORD h, UBYTE *dst,

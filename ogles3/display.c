@@ -741,6 +741,35 @@ static void log_card(void)
                (ULONG)(l ? (id[0] ? id : "VideoCore.card, no version string") : "not VideoCore.card"));
 }
 
+/* Do flips sleep? VideoCore.card from 2.0 on (by its version string: its
+ * lib_Version is 1.0 in every version) and the gic400.library, 1.3 or later
+ * and open, that its interrupt comes through on the Pi 4. Not seen here:
+ * the monitor's tooltype Interrupt=No, which has it busy-wait as before. */
+static BOOL card_flips_asleep(void)
+{
+    struct Library *l, *g;
+    BOOL ok = FALSE;
+    Forbid();
+    l = (struct Library *)FindName(&SysBase->LibList, (STRPTR) "VideoCore.card");
+    g = (struct Library *)FindName(&SysBase->LibList, (STRPTR) "gic400.library");
+    if (l && l->lib_IdString && g && g->lib_OpenCnt && (g->lib_Version > 1 || (g->lib_Version == 1 && g->lib_Revision >= 3))) {
+        static const char name[] = "VideoCore ";
+        const char *s = (const char *)l->lib_IdString;
+        int i, k;
+        for (i = 0; i < 32 && s[i]; i++) {
+            for (k = 0; name[k] && s[i + k] == name[k]; k++)
+                ;
+            if (!name[k]) { /* the major version: 2 to 9, or two digits */
+                char a = s[i + k], b = a ? s[i + k + 1] : 0;
+                ok = a >= '1' && a <= '9' && (a >= '2' || (b >= '0' && b <= '9'));
+                break;
+            }
+        }
+    }
+    Permit();
+    return ok;
+}
+
 /* The flip task's sleep: us microseconds on its timer request. */
 static void flip_sleep(struct timerequest *tr, ULONG us)
 {
@@ -886,6 +915,22 @@ static void flip_one(struct OGLES3Display *d, struct timerequest *tr, int b, UBY
     flip_shown(d, tr, b);
 }
 
+/* One look at a render, for ENV:OGLES3/Buffers auto: is it still running
+ * au_limit after its start (tq)? One wake-up, no polling. */
+#define FLIP_LOOK 0xff /* in fl_buf: a look, no flip */
+static void flip_look(struct OGLES3Display *d, struct timerequest *tr, UBYTE frame, ULONG tq)
+{
+    ULONG gone = ogles2_clock_us() - tq;
+    BOOL over;
+    if (gone < d->au_limit)
+        flip_sleep(tr, d->au_limit - gone);
+    over = !ogles2_job_render_done(frame);
+    d->au_seen = (UBYTE)(d->au_seen << 1 | (over ? 1 : 0));
+    if (over)
+        d->au_over++;
+    d->au_looks++;
+}
+
 /* The flip task's process: its display in tc_UserData (set before
  * CTRL_F); CTRL_E: flips queued; CTRL_C: end (once the queue is empty). */
 static void flip_task(void)
@@ -927,7 +972,10 @@ static void flip_task(void)
                 d->fl_count--;
                 d->fl_busy = TRUE;
                 Permit();
-                flip_one(d, tr, b, frame, wait, tq);
+                if (b == FLIP_LOOK)
+                    flip_look(d, tr, frame, tq);
+                else
+                    flip_one(d, tr, b, frame, wait, tq);
             }
             if (d->fl_quit)
                 break;
@@ -1012,9 +1060,21 @@ BOOL ogles2_display_flips_on_task(const struct OGLES3Display *d)
     return d->fl_task != 0;
 }
 
+/* ENV:OGLES3/Buffers auto still on one buffer: its end. */
+static void auto_stop(struct OGLES3Display *d)
+{
+    if (!d->au_on)
+        return;
+    flip_task_stop(d);
+    d->au_on = FALSE;
+    ogles2_log("display: buffers auto: one buffer kept (%lu of %lu frames looked at rendered over %lu us or blitted)", d->au_over,
+               d->au_looks, d->au_limit);
+}
+
 static void close_buffers(struct OGLES3Display *d)
 {
     int k;
+    auto_stop(d);
     if (!d->nbuf)
         return;
     flip_task_stop(d);
@@ -1240,11 +1300,11 @@ void ogles2_display_buffers_off(struct OGLES3Display *d)
     close_buffers(d);
 }
 
-static void make_buffers(struct OGLES3Display *d)
+static BOOL make_buffers(struct OGLES3Display *d)
 {
     if (!open_buffers(d, d->sb_want)) {
         ogles2_log("display: %ld screen buffers not to be had: one buffer", (ULONG)d->sb_want);
-        return;
+        return FALSE;
     }
     if (!d->vs_state)
         hvs_probe(d); /* is the HVS there: flip_shown */
@@ -1257,6 +1317,35 @@ static void make_buffers(struct OGLES3Display *d)
         d->sb_card_logged = TRUE;
         log_card();
     }
+    return TRUE;
+}
+
+/* ENV:OGLES3/Buffers auto: one buffer, with the flip task to look at the
+ * renders. With one buffer the GPU renders into the picture on display: a
+ * render well within a refresh stays ahead of the scan (with vsync), a
+ * longer one is seen half done (Doom 3: 14-20 ms at 1280x720, 27 at
+ * 1920x1080). Where a flip would busy-wait, one buffer stays. */
+static void auto_start(struct OGLES3Display *d)
+{
+    const char *why = 0;
+    if (!card_flips_asleep())
+        why = "VideoCore.card 2.0 and gic400.library 1.3 needed, or later ones";
+    else {
+        flip_task_start(d);
+        if (!d->fl_task)
+            why = "no task to look at the renders";
+    }
+    if (why) {
+        ogles2_log("display: buffers auto: one buffer (%s)", (ULONG)why);
+        return;
+    }
+    if (!d->vs_state)
+        hvs_probe(d);
+    d->au_limit = (d->vs_state > 0 ? d->vs_period : 16667) * 3 / 4;
+    d->au_seen = d->au_count = 0;
+    d->au_looks = d->au_over = 0;
+    d->au_blit = FALSE;
+    d->au_on = TRUE;
 }
 
 /* Where the display takes them: a screen of our own, or a window that is
@@ -1265,18 +1354,80 @@ static void make_buffers(struct OGLES3Display *d)
  * the screen). */
 void ogles2_display_buffers_on(struct OGLES3Display *d)
 {
-    if (d->sb_want < 2 || d->nbuf)
+    if (d->sb_want < 2 || d->nbuf || d->au_on)
         return;
     if (!d->own_screen && !d->direct) {
         ogles2_log("display: screen buffers only on a screen of the library's own (OGLES3_CCT_MODEID) or in a "
                    "window that is all of its private screen: one buffer");
         return;
     }
-    make_buffers(d);
+    if (d->sb_auto)
+        auto_start(d);
+    else
+        make_buffers(d);
+}
+
+/* aglSwapBuffers with au_on: every fourth frame's render (running: its
+ * frame number) given to the task to look at; TRUE: switch now, half of the
+ * last eight looks found the render still running. A frame blitted into the
+ * screen (glBlitFramebuffer) counts as such a look: the CPU wrote into the
+ * picture on display, however short the frame's renders were. The task is
+ * idle then, so au_seen is this task's to change. */
+BOOL ogles2_display_auto_look(struct OGLES3Display *d, BOOL running, UBYTE frame)
+{
+    UBYTE s = d->au_seen;
+    BOOL blit = d->au_blit;
+    int n = 0;
+    d->au_blit = FALSE;
+    for (; s; s = (UBYTE)(s & (s - 1)))
+        n++;
+    if (n >= 4)
+        return TRUE;
+    if ((++d->au_count & 3) || d->fl_count || d->fl_busy)
+        return FALSE;
+    if (blit) {
+        d->au_seen = (UBYTE)(d->au_seen << 1 | 1);
+        d->au_over++;
+        d->au_looks++;
+    } else if (running) {
+        Forbid();
+        d->fl_buf[d->fl_head] = FLIP_LOOK;
+        d->fl_frame[d->fl_head] = frame;
+        d->fl_wait[d->fl_head] = FALSE;
+        d->fl_t[d->fl_head] = ogles2_clock_us();
+        d->fl_count = 1;
+        Permit();
+        Signal(d->fl_task, SIGBREAKF_CTRL_E);
+    }
+    return FALSE;
+}
+
+/* The frame's render done: three buffers from the next frame on, till the
+ * display closes or changes (no way back: a switch costs two bitmaps made).
+ * Preserved colour: the next frame starts from the picture on display. */
+void ogles2_display_auto_switch(struct OGLES3Display *d, BOOL preserve)
+{
+    ULONG t0 = ogles2_clock_us();
+    while (d->fl_count || d->fl_busy) /* a look under way: au_limit at most */
+        if (!sleep_us(1000))
+            Delay(1);
+    d->au_on = FALSE;
+    ogles2_log("display: buffers auto: three from now on (renders over %lu us, 3/4 of a refresh, or blits into "
+               "the screen: %lu of the %lu frames looked at)",
+               d->au_limit, d->au_over, d->au_looks);
+    if (!make_buffers(d)) {
+        flip_task_stop(d);
+        return;
+    }
+    if (preserve)
+        d->sb_copy_from = 0;
+    ogles2_log("display: buffers auto: the switch took %lu us", ogles2_clock_us() - t0);
 }
 
 /* OGLES3_CCT_PISTORM_BUFFERS, else ENV:OGLES3/Buffers: 1, 2 or 3 (the tag's
- * other values were refused at the create); 1 without either. */
+ * other values were refused at the create), the variable also auto; 1
+ * without either. */
+#define BUFFERS_AUTO 4
 static int buffers_wanted(struct TagItem *tags, const char **from)
 {
     struct TagItem *t = FindTagItem(OGLES3_CCT_PISTORM_BUFFERS, tags);
@@ -1289,7 +1440,10 @@ static int buffers_wanted(struct TagItem *tags, const char **from)
     if (GetVar((STRPTR) "OGLES3/Buffers", (STRPTR)var, sizeof(var), GVF_GLOBAL_ONLY) > 0) {
         if (var[0] >= '1' && var[0] <= '3' && (!var[1] || var[1] == '\n' || var[1] == ' '))
             return var[0] - '0';
-        ogles2_log("display: ENV:OGLES3/Buffers \"%s\" is not 1, 2 or 3: ignored", (ULONG)var);
+        if ((var[0] | 32) == 'a' && (var[1] | 32) == 'u' && (var[2] | 32) == 't' && (var[3] | 32) == 'o' &&
+            (!var[4] || var[4] == '\n' || var[4] == ' '))
+            return BUFFERS_AUTO;
+        ogles2_log("display: ENV:OGLES3/Buffers \"%s\" is not 1, 2, 3 or auto: ignored", (ULONG)var);
     }
     return 1;
 }
@@ -1366,7 +1520,11 @@ BOOL ogles2_display_open(struct OGLES3Display *d, struct TagItem *tags, ULONG *w
     {
         const char *from;
         d->sb_want = (UBYTE)buffers_wanted(tags, &from);
-        if (d->sb_want > 1)
+        if (d->sb_want == BUFFERS_AUTO) {
+            d->sb_auto = TRUE;
+            d->sb_want = 3;
+            ogles2_log("display: one or three screen buffers, by the renders' time (%s auto)", (ULONG)from);
+        } else if (d->sb_want > 1)
             ogles2_log("display: %ld screen buffers asked for (%s)", (ULONG)d->sb_want, (ULONG)from);
         ogles2_display_buffers_on(d);
     }
@@ -1486,6 +1644,7 @@ void ogles2_display_write(struct OGLES3Display *d, UWORD x, UWORD y, UWORD w, UW
     UWORD r;
     ogles2_display_ready(d, TRUE);
     d->sb_drawn = TRUE;
+    d->au_blit = TRUE; /* ENV:OGLES3/Buffers auto: ogles2_display_auto_look */
     if (d->own_screen || d->direct)
         d->cpu_dirty = TRUE;
     InitRastPort(&rp);
