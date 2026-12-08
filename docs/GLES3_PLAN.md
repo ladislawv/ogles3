@@ -215,6 +215,15 @@ release.
 - **Released (2026-12-07, the developer's word):** 1.0.3's archives in `release/dist/` (the demos zip is
   1.0.2's with `libs/ogles3.library` and the version in its ReadMe replaced; not run again on the A1200),
   `es32` pushed, and the GitHub release `v1.0.3`, the first there since `v1.0`.
+- **1.0.3's archives rebuilt with Boing Fluid Storm (2026-12-08, the developer's request):** the work of
+  2026-12-03 (Boing Fluid Storm prebuilt, the Workbench icons by `release/make_icons.py`, Boing 2026's draw
+  variants, the demos zip built by `build_release.sh`) rebased onto 1.0.3, and `build_release.sh dist` run
+  in a worktree at `v1.0.3` with only `es32`'s `release/` (not `ogles3.doc`) and `LICENSE` over it, so the
+  library is 1.0.3's without the loading change above: `ogles3.library` and `v3dglslc3` byte for byte
+  those of the archives of 2026-12-07, in the demos zip too. The SDL archives kept. The SDK no longer
+  has `proto/ogles2.h` and `libraries/ogles2_dispatch.h`: leftovers of 2026-10-28 in the old build
+  directory's `gen/include`, which the Makefile no longer writes. Not run on the A1200. The GitHub
+  release `v1.0.3` still has the archives of 2026-12-07.
 
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated
