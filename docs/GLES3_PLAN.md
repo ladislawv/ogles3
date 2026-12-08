@@ -223,7 +223,9 @@ release.
   those of the archives of 2026-12-07, in the demos zip too. The SDL archives kept. The SDK no longer
   has `proto/ogles2.h` and `libraries/ogles2_dispatch.h`: leftovers of 2026-10-28 in the old build
   directory's `gen/include`, which the Makefile no longer writes. Not run on the A1200. The GitHub
-  release `v1.0.3` still has the archives of 2026-12-07.
+  release `v1.0.3` has them too (2026-12-08, the developer's request: the four and `SHA256SUMS`
+  replaced, the SDL archives kept; all seven the same as `release/dist/`), and its Downloads table
+  says nine examples and five demos.
 
 **Release 1.0.2 (2026-12-02, the developer's call: the archives in `release/dist/` brought up to
 `es32` for the swap behaviour below).** `OGLES3_RELEASE` 1.0.2; the library stays 1.1, dated
