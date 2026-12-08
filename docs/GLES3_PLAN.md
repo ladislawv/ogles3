@@ -182,6 +182,15 @@ release.
   `auto` (the developer's decision): who sees tearing sets three buffers.** The test programs and the
   library ran with another name inside (`oglesT.library`, the same length): FBNeo had left the installed
   one open, and exec keeps one library of a name.
+- **The newer library wins (2026-12-08, the developer's request, after 1.0.3; as `OGLES2Open` in ogles2pi3):**
+  `OGLES3Open` and `OGLES3OpenVersion` (`client/ogles3_open.c`, the import library) read the `$VER` of a copy in
+  `PROGDIR:libs/` or `PROGDIR:` and try it first when its version.revision is above the installed one's (in
+  memory, else `LIBS:`'s file); at the same version the installed one, as before. On the A1200, with libraries
+  built as 1.1 and 1.2 under another name (`oglesT.library`) and a small program: the program's 1.2 before an
+  installed 1.1, also with that in memory unused; the installed 1.2 before the program's 1.1 and 1.2; the
+  program's when none is installed; with 1.1 held open by another program 1.1, and `OGLES3OpenVersion(1, 2)`
+  fails. Programs get it when linked again: 1.0.3's archives in `release/dist/` do not have it (`ogles3.doc`,
+  GettingStarted and the ReadMe say so or describe the next SDK).
 - **`m6-5` has the released build 298** (`ports/ioq3/sources.sh`, `ioq3_game`: its repository's
   `Quake3-GLES3-298.lha` at tag `build-298`, the shaders with it; the old game's 680 in
   `tests/a1200/m6-5/cache` removed), and starts from the game's default settings: without a

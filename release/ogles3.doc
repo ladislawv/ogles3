@@ -77,9 +77,11 @@ ogles3.library/--background--                   ogles3.library/--background--
 
    WHERE THE LIBRARY IS FOUND
        OGLES3Open() opens the installed library (in memory, or LIBS:),
-       else PROGDIR:libs/ogles3.library, else PROGDIR:ogles3.library. A
-       program may therefore bring the library in its own drawer for
-       systems where it is not installed; see OGLES3Open().
+       else PROGDIR:libs/ogles3.library, else PROGDIR:ogles3.library; a
+       copy beside the program with a higher version.revision than the
+       installed one is taken first. A program may therefore bring the
+       library in its own drawer, for systems where it is not installed or
+       is older; see OGLES3Open().
 
    CONTEXT VERSIONS
        A context is OpenGL ES 3.1 unless OGLES3_CCT_PISTORM_ES_VERSION asks
@@ -354,12 +356,16 @@ ogles3.library/OGLES3Open                           ogles3.library/OGLES3Open
            PROGDIR:libs/ogles3.library
            PROGDIR:ogles3.library
        One that is too old or of another ABI is closed and the next one
-       tried, so a program may bring a newer library than the system has.
+       tried. Before that, a copy beside the program whose version.revision
+       (its $VER string) is higher than the installed one's (in memory, or
+       LIBS:) is tried first: the newer library wins, wherever it is. At
+       the same version the installed one is used. (Programs built with the
+       SDK of release 1.0.3 or older take the installed one if it will do.)
        AmigaOS keeps one ogles3.library in memory, and an OpenLibrary of
        any path returns that one; so OGLES3Open expunges one that would not
        do before it tries the next file, if no other program has it open.
-       While another program uses an older one, it cannot be replaced, and
-       OGLES3Open fails.
+       While another program uses an older one, it cannot be replaced:
+       that one is taken if it will do, else OGLES3Open fails.
        Calling it again after success does nothing and returns TRUE.
 
    RESULT

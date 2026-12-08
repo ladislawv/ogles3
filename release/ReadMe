@@ -171,10 +171,11 @@ they are not installed:
                  PROGDIR:v3dglslc3
 
 So a program can be shipped with a libs/ drawer holding ogles3.library
-(and v3dglslc3, if it needs to compile shaders). A program's own copy
-also replaces an installed one that is too old for it, unless another
-program is using the old one at that moment (AmigaOS keeps one
-ogles3.library in memory for all programs).
+(and v3dglslc3, if it needs to compile shaders). Programs built with an
+SDK later than 1.0.3's use their own copy of the library when it is newer
+than the installed one; older programs only when the installed one is too
+old for them. Neither can while another program is using the old one
+(AmigaOS keeps one ogles3.library in memory for all programs).
 
 To try the examples this way: copy Libs/ogles3.library into
 Examples/libs/ and run the programs in Examples/.

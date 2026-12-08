@@ -49,7 +49,8 @@ repositories: git in WSL needs credentials (CONTRIBUTING.md, "Access").
 - An ogles3.library (ogles2.library on `main`) already in memory stays there: test scripts
   run `Avail FLUSH` first.
 - An ogles3 installed in the Amiga's `LIBS:` (by the release's `Install-ogles3`) wins over a
-  package's `libs/` (added after it): check `List LIBS:ogles3#? LIBS:v3dglslc3` before tests.
+  package's `libs/` (added after it), unless the program's own drawer has a newer version
+  (`OGLES3Open` since 2026-12-08; at the same version the installed one): check `List LIBS:ogles3#? LIBS:v3dglslc3` before tests.
   The station cannot answer the installer's questions: `Execute Install-ogles3 ALL`.
 - On `gles3` the library is `ogles3.library` 1.0 (docs/GLES3_PLAN.md, the release note at its
   top): its compiler `v3dglslc3`, cache `OGLES3Cache:`, log `T:ogles3.log`, settings
