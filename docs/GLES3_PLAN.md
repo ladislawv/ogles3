@@ -1,5 +1,19 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
+**The binner's tile state address (`ogles2`'s GitHub issue 7; fixed 2026-12-10, not
+released).** `V3D_T0QTS_ENABLE` was byte-swapped twice, so the GPU never took our tile state buffer:
+it kept the last address another program had enabled (and wrote over that program's memory), or used
+physical address 0. Now it is bit 1, and after each binning `v3d_wait_binning_timeout` parks the binner at
+address 0 with a binning without draws (about 1 us; 12 KB a context), so that a program whose driver still
+has the fault (MiniGL 29.1, older releases of ours) does not write into our memory after it is freed. The
+same change as in ogles2pi3, whose `docs/DEVELOPMENT_PLAN.md` §13 ("`ogles2` GitHub issue 7") has the
+measurements, the choice and the runs. It matters more here: without the fix a frame of more than 43,008 tiles
+(layered or attachment-less framebuffers) reaches, from address 0, Emu68's copy of the Kickstart (read from
+the sizes, not measured). Run on the A1200: `tests/m9_tilestate` (package `m9-1`, results
+`ogles2-m9-1-20261210-142003`) PASS, and with the library built as 1.99 dEQP-GLES31 `fbo` 110, `geometry_shading`
+198 and dEQP-GLES3 `multisample` 32, `fbo` 2,025 passed (6 quality warnings), as in their last runs. Not run: the rest
+of dEQP-GLES3 and -GLES31, the demos and games with this library.
+
 **Screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
 developer; steps 1 to 5 done the same day; released as `v1.0.3`).** Optional double
 and triple buffering on the library's own screen and in a window that is all of its private screen (SDL2's full screen), without tearing and at nearly one
