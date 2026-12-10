@@ -1,7 +1,16 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
-**The binner's tile state address (`ogles2`'s GitHub issue 7; fixed 2026-12-10, not
-released).** `V3D_T0QTS_ENABLE` was byte-swapped twice, so the GPU never took our tile state buffer:
+**Release 1.0.4-beta1 (2026-12-10, the developer's request; tag `v1.0.4-beta1` and a GitHub pre-release):** the library
+1.3 (10.12.2026) with the fix below, `auto` without the loading frames and `OGLES3Open`'s newer library; the
+compiler unchanged (1.1). Install-ogles3 checks for 1.3. `build_release.sh dist sdl`: the archives in `release/dist/`.
+Run on the A1200 from the user archive, 1.0.3 in `LIBS:`: `m9_tilestate` PASS, all nine examples, every program from
+`shaders/`, no reset, no dropped frame; they take their own 1.3, but for the prebuilt Boing Fluid Storm, linked with the older SDK
+(the installed 1.2). **Found, not new:** `juggler-ogles3` stopped by Ctrl-C does not close its context (20.8 MB of GPU memory and the
+library stay until a reboot), the same with 1.0.3; `boingswarm-ogles3` seemingly too (36.5 MB). Ended by FRAMES they return all. Not run: the demos, SDK and
+SDL archives.
+
+**The binner's tile state address (`ogles2`'s GitHub issue 7; fixed 2026-12-10,
+released in 1.0.4-beta1).** `V3D_T0QTS_ENABLE` was byte-swapped twice, so the GPU never took our tile state buffer:
 it kept the last address another program had enabled (and wrote over that program's memory), or used
 physical address 0. Now it is bit 1, and after each binning `v3d_wait_binning_timeout` parks the binner at
 address 0 with a binning without draws (about 1 us; 12 KB a context), so that a program whose driver still

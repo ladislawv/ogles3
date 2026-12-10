@@ -9,7 +9,9 @@ It is the same API that phones, browsers and game engines use, and the same `agl
 AmigaOS 4's ogles2.library has: OpenGL ES 2.0, 3.0 and 3.1 code from Linux, Android, the web or
 OS4 compiles and runs on the classic Amiga.
 
-**Version 1.2, release 1.0.3.** New in 1.0.3: double and triple buffering full screen, without
+**Version 1.3, release 1.0.4 beta 1.** New in 1.0.4: a program drawing with ogles3 no longer writes
+over the GPU memory of another program using the GPU at the same time, a fault of all earlier
+releases. New in 1.0.3: double and triple buffering full screen, without
 tearing (`ENV:OGLES3/Buffers auto` for the programs you have, the tag `OGLES3_CCT_PISTORM_BUFFERS`
 for new ones; off by default), and a fragment shader's writes into storage buffers no longer lost
 after a frame still being drawn. New in 1.0.2: the picture undefined after `aglSwapBuffers`
@@ -67,7 +69,7 @@ once, and programs written for ogles2 keep using it.
 
 ## The demos
 
-Five demos made for OpenGL ES 3 come with the library (and in `ogles3-1.0.3-demos.zip`):
+Five demos made for OpenGL ES 3 come with the library (and in `ogles3-1.0.4-beta1-demos.zip`):
 
 - **Juggler RT**: Eric Graham's 1987 Juggler ray traced in real time. In 1987 one picture took
   his Amiga about an hour; here compute shaders trace every pixel of every frame, with shadows
@@ -102,11 +104,11 @@ code.
 
 | Archive | For | Contents |
 |---|---|---|
-| `ogles3-1.0.3.lha` | users | the library, the shader compiler, `Install-ogles3`, `OGLES3Log`, nine examples |
-| `ogles3-1.0.3-sdk.lha` | Amiga programmers | the same plus the SDK: headers, import libraries for GCC and vbcc, the autodoc `ogles3.doc`, the guide `GettingStarted.txt`, example sources |
-| `ogles3-1.0.3-sdk.zip` | cross-development on a PC | the SDK alone |
-| `ogles3-1.0.3-demos.zip` | trying it out | the five demos, ready to run from their drawer: the library beside them in `libs/`, their shaders, Workbench icons |
-| `ogles3-1.0.3-sdl.lha` / `.zip` | SDL programmers | SDL2 and SDL3 with the ogles3 backend, the MiniGL SDK SDL links, two examples; unpacks over the SDK |
+| `ogles3-1.0.4-beta1.lha` | users | the library, the shader compiler, `Install-ogles3`, `OGLES3Log`, nine examples |
+| `ogles3-1.0.4-beta1-sdk.lha` | Amiga programmers | the same plus the SDK: headers, import libraries for GCC and vbcc, the autodoc `ogles3.doc`, the guide `GettingStarted.txt`, example sources |
+| `ogles3-1.0.4-beta1-sdk.zip` | cross-development on a PC | the SDK alone |
+| `ogles3-1.0.4-beta1-demos.zip` | trying it out | the five demos, ready to run from their drawer: the library beside them in `libs/`, their shaders, Workbench icons |
+| `ogles3-1.0.4-beta1-sdl.lha` / `.zip` | SDL programmers | SDL2 and SDL3 with the ogles3 backend, the MiniGL SDK SDL links, two examples; unpacks over the SDK |
 
 The current archives are in [`release/dist/`](release/dist/). ogles2.library 1.3's are in [its repository](https://github.com/ladislawv/ogles2).
 
