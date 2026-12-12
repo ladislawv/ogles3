@@ -20,8 +20,27 @@ measurements, the choice and the runs. It matters more here: without the fix a f
 (layered or attachment-less framebuffers) reaches, from address 0, Emu68's copy of the Kickstart (read from
 the sizes, not measured). Run on the A1200: `tests/m9_tilestate` (package `m9-1`, results
 `ogles2-m9-1-20261210-142003`) PASS, and with the library built as 1.99 dEQP-GLES31 `fbo` 110, `geometry_shading`
-198 and dEQP-GLES3 `multisample` 32, `fbo` 2,025 passed (6 quality warnings), as in their last runs. Not run: the rest
-of dEQP-GLES3 and -GLES31, the demos and games with this library.
+198 and dEQP-GLES3 `multisample` 32, `fbo` 2,025 passed (6 quality warnings), as in their last runs.
+**The rest of dEQP-GLES3 and -GLES31 with the library 1.3 (2026-12-10 to 12-12, the developer's request; paused twice by
+the developer):** packages `m8-2c` and `m8-3c` built from `bc741cf`, every program compiled on the PC through the bridge,
+the 1.3 in the packages winning over the installed 1.2 (each log: "ogles3.library 1.3 init"), every must-pass group but
+the five above, `copy_image` in parts (a line a group, the failure's log, the freeze's and the reruns' in
+`tests/a1200/results/deqp-rest-20261210/`; the lists and the driver in `tests/a1200/out/deqp-rest-20261210/`, not in git). No GPU reset, no dropped frame. With the five groups above: **dEQP-GLES3 whole 44,281 passed, 1 failed, 473 not
+supported, 11 quality and 2 compatibility warnings; dEQP-GLES31 whole 30,334 passed, 7,468 not supported, none failed.**
+Every group as in November's runs (2026-11-17 to 11-19) but for:
+- the 93 sample shading cases fixed on 2026-11-19 (`shaders-sample_variables` 143 and `shaders-multisample_interpolation`
+  129 passed now, none failed), first run whole here;
+- `texture.format.unsized.luminance_alpha_cube_pot` (`ogles2-m8-2c-20261211-193417`): one face wrong by up to 193, the
+  others right, 2 hours into the run: the intermittent failure of 2026-10-30 (below, "Intermittent, not reproduced"), the
+  same case and the same difference, seen then with the old library. The 150 cube format cases alone three times after
+  the run: 146 passed, 4 not supported, each time. So not the fix's, and ogles2pi3's `la88_cube_pot` of 2026-12-10 is
+  most likely the same fault.
+
+One freeze of the whole A1200 (18:59 on 12-11, off the network too, back 15 minutes later after a reset) in `shaders-random` at case
+1,468 of 1,829, the log ending inside a compile (the shader compiled, the program not), as the 2026-11-18 freezes did with
+the old library; the group again: 1,829 passed. After that reset `core3.library`'s service was not running ("Core 3: off,
+no Core 3 service"): dEQP-GLES31's `shaders-builtin_functions` checked its values on the m68k, 52 minutes against 13,
+with the same counts. Not run: the demos and games with this library.
 
 **Screen buffers from ogles2pi3, for release 1.0.3 (planned 2026-12-07, approved by the
 developer; steps 1 to 5 done the same day; released as `v1.0.3`).** Optional double
