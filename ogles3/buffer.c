@@ -66,6 +66,7 @@ struct OGLES3Buffer
      * appendix D.1.2): out of the name table, on the share group's list of
      * them, freed when nothing uses it any more (ogles2_buffer_release). */
     BOOL deleted;
+    ULONG whole_serial, *block_serial; /* the data's changes by block (ogles3_internal.h, OGLES3_BLOCK_SHIFT) */
     BOOL copied;             /* a GPU copy was made once (ogles2_buffer_copy): patch_copies has work */
     BOOL bound_once;         /* a buffer object exists once bound (GLES 2.0 2.9) */
     BOOL mapped;             /* OES_mapbuffer: glMapBufferOES handed out the shadow */
@@ -129,6 +130,46 @@ struct OGLES3BufState
     struct buf_range ssbo[MAX_SSBO_BINDINGS], acbo[MAX_ATOMIC_BINDINGS];
     struct OGLES3Buffer *texture;         /* EXT_/OES_texture_buffer's GL_TEXTURE_BUFFER binding */
 };
+
+/* All of b's data changed, or its storage: a new data serial. */
+static inline void changed_all(struct OGLES3Buffer *b)
+{
+    b->whole_serial = ++b->serial;
+}
+
+/* Bytes [off, off + len) changed (len > 0, within the buffer). */
+static inline void changed(struct OGLES3Buffer *b, ULONG off, ULONG len)
+{
+    ULONG k, n, s = ++b->serial, *at = b->block_serial;
+    if (!at) {
+        b->whole_serial = s;
+        return;
+    }
+    k = off >> OGLES3_BLOCK_SHIFT;
+    n = ((off + len - 1) >> OGLES3_BLOCK_SHIFT) - k;
+    at += k;
+    do
+        *at++ = s;
+    while (n--);
+}
+
+/* The blocks of a buffer indices are scanned in (draw.c, range_new). Zeros
+ * are no change after whole_serial. */
+void ogles2_buffer_blocks(struct OGLES3Buffer *b)
+{
+    if (b->block_serial || !b->size)
+        return;
+    b->block_serial = AllocVec((((b->size - 1) >> OGLES3_BLOCK_SHIFT) + 1) * sizeof(ULONG), MEMF_ANY | MEMF_CLEAR);
+    if (b->block_serial)
+        b->whole_serial = b->serial;
+}
+
+static void free_blocks(struct OGLES3Buffer *b)
+{
+    if (b->block_serial)
+        FreeVec(b->block_serial);
+    b->block_serial = 0;
+}
 
 static struct OGLES3BufState *bs_get(struct OGLES3Context *ctx)
 {
@@ -198,7 +239,7 @@ static void texels_back(struct OGLES3Context *ctx, struct OGLES3Buffer *b)
         if (b->size & 1)
             b->data[b->size - 1] = s[b->size - 1];
     }
-    b->serial++;
+    changed_all(b);
     b->texels_serial = b->serial; /* the texels are the data still */
 }
 
@@ -228,7 +269,7 @@ static __attribute__((noinline)) void gpu_written_now(struct OGLES3Context *ctx,
         ULONG w = LE32(((const ULONG *)b->words.hostptr)[n]);
         memcpy(b->data + 4 * n, &w, b->size & 3);
     }
-    b->serial++;
+    changed_all(b);
     b->words_serial = b->serial; /* the words are the data still */
 }
 
@@ -263,6 +304,7 @@ static void drop_copies(struct OGLES3Context *ctx, struct OGLES3Buffer *b)
 static void free_buffer(struct OGLES3Context *ctx, struct OGLES3Buffer *b)
 {
     drop_copies(ctx, b);
+    free_blocks(b);
     if (b->data)
         FreeVec(b->data);
     FreeVec(b);
@@ -449,7 +491,9 @@ _Static_assert(offsetof(struct OGLES3Buffer, name) == offsetof(struct OGLES3Buff
                offsetof(struct OGLES3Buffer, data) == offsetof(struct OGLES3BufferHead, data) &&
                offsetof(struct OGLES3Buffer, serial) == offsetof(struct OGLES3BufferHead, serial) &&
                offsetof(struct OGLES3Buffer, uid) == offsetof(struct OGLES3BufferHead, uid) &&
-               offsetof(struct OGLES3Buffer, deleted) == offsetof(struct OGLES3BufferHead, deleted),
+               offsetof(struct OGLES3Buffer, deleted) == offsetof(struct OGLES3BufferHead, deleted) &&
+               offsetof(struct OGLES3Buffer, whole_serial) == offsetof(struct OGLES3BufferHead, whole_serial) &&
+               offsetof(struct OGLES3Buffer, block_serial) == offsetof(struct OGLES3BufferHead, block_serial),
                "struct OGLES3Buffer starts with struct OGLES3BufferHead");
 
 static struct OGLES3Buffer *create(struct OGLES3BufState *bs, GLuint name)
@@ -649,7 +693,7 @@ static void buffer_data(struct OGLES3Context *ctx, GLenum target, GLsizeiptr siz
             memcpy(b->data, data, (ULONG)size);
         drop_copies(ctx, b);
         b->usage = usage;
-        b->serial++;
+        changed_all(b);
         return;
     }
     if (size && !(shadow = AllocVec((ULONG)size, MEMF_ANY | MEMF_CLEAR))) {
@@ -665,7 +709,8 @@ static void buffer_data(struct OGLES3Context *ctx, GLenum target, GLsizeiptr siz
     b->size = (ULONG)size;
     b->usage = usage;
     b->mapped = FALSE; /* new storage: an old mapping is gone */
-    b->serial++;
+    free_blocks(b);
+    changed_all(b);
 }
 
 /* Timed for probe P (frame.c). */
@@ -775,7 +820,7 @@ static void buffer_sub_data(struct OGLES3Context *ctx, GLenum target, GLintptr o
         return;
     gpu_written(ctx, b);
     memcpy(b->data + offset, data, (ULONG)size);
-    b->serial++;
+    changed(b, (ULONG)offset, (ULONG)size);
     patch_copies(ctx, b, (ULONG)offset, (ULONG)size);
 }
 
@@ -879,7 +924,7 @@ GLboolean ogles2_glUnmapBufferOES(struct OGLES3Context *ctx, GLenum target)
     b->mapped = FALSE;
     /* Anything may have changed: every copy starts afresh. */
     drop_copies(ctx, b);
-    b->serial++;
+    changed_all(b);
     return GL_TRUE;
 }
 
@@ -954,7 +999,7 @@ void ogles2_glFlushMappedBufferRange(struct OGLES3Context *ctx, GLenum target, G
     }
     if (!length)
         return;
-    b->serial++;
+    changed(b, b->map_offset + (ULONG)offset, (ULONG)length);
     patch_copies(ctx, b, b->map_offset + (ULONG)offset, (ULONG)length);
 }
 
@@ -976,7 +1021,7 @@ GLboolean ogles2_glUnmapBuffer(struct OGLES3Context *ctx, GLenum target)
     b->mapped = FALSE;
     /* what was written, unless flushed already */
     if ((b->map_access & GL_MAP_WRITE_BIT) && !(b->map_access & GL_MAP_FLUSH_EXPLICIT_BIT) && b->map_length) {
-        b->serial++;
+        changed(b, b->map_offset, b->map_length);
         patch_copies(ctx, b, b->map_offset, b->map_length);
     }
     return GL_TRUE;
@@ -1061,7 +1106,7 @@ UBYTE *ogles2_buffer_pixels(struct OGLES3Context *ctx, BOOL pack, ULONG offset, 
     gpu_written(ctx, b);
     if (pack && bytes) {
         drop_copies(ctx, b);
-        b->serial++;
+        changed_all(b);
     }
     return b->data + offset;
 }
@@ -1685,7 +1730,7 @@ void ogles2_glCopyBufferSubData(struct OGLES3Context *ctx, GLenum readTarget, GL
     gpu_written(ctx, r);
     gpu_written(ctx, w);
     memmove(w->data + writeOffset, r->data + readOffset, (ULONG)size);
-    w->serial++;
+    changed(w, (ULONG)writeOffset, (ULONG)size);
     patch_copies(ctx, w, (ULONG)writeOffset, (ULONG)size);
 }
 

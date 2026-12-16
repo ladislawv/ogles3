@@ -71,15 +71,15 @@ struct dedup
 
 #define U_KINDS 48 /* the uniform kinds u_kind knows (write_uniforms) */
 
-/* The range of indices from an element buffer, scanned for the buffer's data
- * (uid, serial: ogles2_buffer_serial) at ptr, count of type (draw_elements) */
+/* The range of indices from an element buffer (uid) at ptr, count of them of
+ * type (key: IR_KEY, primitive restart with it): lo to hi, scanned when the
+ * data serial was `content`, and true of the data at `serial` (range_find) */
 struct index_range
 {
-    ULONG uid, serial, lo, hi;
+    ULONG uid;
     const void *ptr;
     GLsizei count;
-    GLenum type;
-    BOOL restart;
+    ULONG key, serial, content, lo, hi;
 };
 
 /* Their copy for the GPU in job `job`'s state buffer at addr, rebased by sub
@@ -112,6 +112,13 @@ struct stream_copy
  * gave 0xFFFFFFF9; the A1200, 2026-10-29), and a slot out of the tables
  * wrote over memory. */
 #define IC_SLOTS 16
+/* The ranges: sets of ways, more than the meshes of a game's frame (16 slots,
+ * until 2026-12-16, scanned nearly every draw of a scene of 400 again:
+ * tests/perf/drawbench, scene_vao_per_draw). 64 KB a context, from its first
+ * draw from an element buffer on. */
+#define IR_SETS 512
+#define IR_WAYS 4
+#define IR_KEY(type, restart) ((ULONG)(type) | ((ULONG)((restart) != 0) << 16))
 #define SC_SLOTS 32
 static inline ULONG slot_fold(ULONG x)
 {
@@ -119,6 +126,13 @@ static inline ULONG slot_fold(ULONG x)
     x ^= x >> 9;
     x ^= x >> 13;
     return x;
+}
+static inline ULONG ir_set(const void *ptr, GLsizei count)
+{
+    ULONG x = ((ULONG)ptr >> 1) + ((ULONG)count << 4);
+    x ^= x >> 9;
+    x ^= x >> 5;
+    return x & (IR_SETS - 1);
 }
 #define IC_SLOT(uid, ptr, count) \
     (slot_fold((ULONG)(ptr) ^ ((ULONG)(uid) << 12) ^ ((ULONG)(count) << 18)) & (IC_SLOTS - 1))
@@ -157,10 +171,11 @@ struct OGLES3Draw
     v3d_mem zero_ubo;              /* zeros a uniform block reads while no buffer can be bound (ubo_copies) */
     /* Indices from element buffers (tests/perf/drawbench; a game draws the
      * same meshes several times a frame, Doom 3 once a light): their ranges
-     * (ir) and their copies for the GPU in this job (ic); and the copies of
-     * vertices from buffers' shadows in this job (sc). Slots by IC_SLOT and
-     * SC_SLOT. */
-    struct index_range ir[IC_SLOTS];
+     * (ir, by ir_set) and their copies for the GPU in this job (ic); and the
+     * copies of vertices from buffers' shadows in this job (sc). Slots by
+     * IC_SLOT and SC_SLOT. */
+    struct index_range *ir; /* IR_SETS x IR_WAYS; NULL: none yet */
+    ULONG ir_turn;          /* the way the next new range takes in a full set */
     struct index_copy ic[IC_SLOTS];
     struct stream_copy sc[SC_SLOTS];
     /* Each disabled attribute's current value as last written into this
@@ -718,6 +733,8 @@ void ogles2_draw_free(struct OGLES3Context *ctx)
         ogles2_image_free(d->copy_image, ctx);
     if (d->gs_tst)
         FreeVec(d->gs_tst);
+    if (d->ir)
+        FreeVec(d->ir);
     FreeVec(d);
     ctx->draw = 0;
 }
@@ -3799,12 +3816,13 @@ static void draw_arrays(struct OGLES3Context *ctx, struct OGLES3Program *p, GLen
         if (!r)
             return; /* an array without a complete vertex: nothing drawn */
     } else {
+        struct OGLES3Array *const arrs = ctx->array; /* read once: nothing here binds another object */
         for (i = 0; i < nslots; i++) {
             GLuint g = p->slot_attrib[i];
             struct OGLES3Array *arr;
             GLint f0 = first;
             GLsizei n0 = count;
-            if (g >= OGLES3_MAX_VERTEX_ATTRIBS || !ctx->array[g].enabled) {
+            if (g >= OGLES3_MAX_VERTEX_ATTRIBS || !(arr = &arrs[g])->enabled) {
                 /* a disabled array, or a slot no attribute claims (current value 0) */
                 if (!constant_attrib(ctx, g >= OGLES3_MAX_VERTEX_ATTRIBS ? 0 : g, &src[i]))
                     goto nomem;
@@ -3812,7 +3830,6 @@ static void draw_arrays(struct OGLES3Context *ctx, struct OGLES3Program *p, GLen
             }
             /* One call for every kind of array: copy_array inlined here alone,
              * as in 1.x (tests/perf/drawbench). */
-            arr = &ctx->array[g];
             if (arr->zero_stride) {
                 /* ES 3.1: a binding of stride 0, every vertex its first element:
                  * one element read as a current value is (record stride 0) */
@@ -4080,9 +4097,10 @@ static int column_slot(const struct OGLES3ImageAttrib *at, int k)
 static BOOL arrays_ok(struct OGLES3Context *ctx, const struct OGLES3Program *p, ULONG end,
                       GLsizei instances, const char *fn)
 {
+    struct OGLES3Array *const arrs = ctx->array; /* read once, as in draw_arrays */
     int a;
     for (a = 0; a < p->image->nattribs; a++) {
-        struct OGLES3Array *arr = &ctx->array[p->attrib_index[a]];
+        struct OGLES3Array *arr = &arrs[p->attrib_index[a]];
         ULONG end_a = end;
         if (p->image->attribs[a].slot == 0xff || !arr->enabled)
             continue;
@@ -4244,6 +4262,50 @@ static BOOL gpu_elements(struct OGLES3Context *ctx, struct OGLES3Program *p, GLe
     return TRUE;
 }
 
+/* Whether bytes [off, off + len) of b are as they were at data serial s. */
+static inline BOOL unchanged_since(const struct OGLES3BufferHead *b, ULONG off, ULONG len, ULONG s)
+{
+    ULONG k = off >> OGLES3_BLOCK_SHIFT, n = ((off + len - 1) >> OGLES3_BLOCK_SHIFT) - k;
+    const ULONG *at = b->block_serial;
+    if ((LONG)(b->whole_serial - s) > 0)
+        return FALSE;
+    if (!at)
+        return TRUE;
+    at += k;
+    do
+        if ((LONG)(*at++ - s) > 0)
+            return FALSE;
+    while (n--);
+    return TRUE;
+}
+
+/* The kept range of `count` indices of buffer b at ptr, NULL without memory:
+ * its lo and hi hold when its serial is b's (never scanned, or the data
+ * there changed since: not b's, and the caller scans and writes it). Out of
+ * line: draw_elements keeps its registers (tests/perf/drawbench). */
+static __attribute__((noinline)) struct index_range *range_find(struct OGLES3Draw *d, const struct OGLES3BufferHead *b,
+                                                               const void *ptr, GLsizei count, ULONG bytes, ULONG key)
+{
+    struct index_range *e, *set;
+    int k;
+    if (!d->ir && !(d->ir = AllocVec(IR_SETS * IR_WAYS * sizeof(*d->ir), MEMF_ANY | MEMF_CLEAR)))
+        return 0;
+    e = set = &d->ir[ir_set(ptr, count) * IR_WAYS];
+    for (k = IR_WAYS; k; k--, e++)
+        if (!((e->uid ^ b->uid) | ((ULONG)e->ptr ^ (ULONG)ptr) | (ULONG)(e->count ^ count) | (e->key ^ key))) {
+            if (e->serial != b->serial && unchanged_since(b, (ULONG)((const UBYTE *)ptr - b->data), bytes, e->serial))
+                e->serial = b->serial;
+            return e;
+        }
+    for (e = set, k = 0; k < IR_WAYS && e->uid; k++)
+        e++;
+    if (k == IR_WAYS)
+        e = &set[d->ir_turn++ & (IR_WAYS - 1)];
+    e->uid = 0; /* nothing's until the scan */
+    e->serial = b->serial - 1;
+    return e;
+}
+
 /* glDrawElements, and with a base vertex added to every index
  * (OES_draw_elements_base_vertex): the copied range moves by basevertex,
  * the rebased indices stay as they are. With `range` (glDrawRangeElements)
@@ -4256,7 +4318,8 @@ static void draw_elements(struct OGLES3Context *ctx, GLenum mode, GLsizei count,
     struct OGLES3Program *p;
     struct elements el;
     struct OGLES3Draw *d;
-    struct index_range *ir;
+    struct index_range *ir = 0;
+    const struct OGLES3BufferHead *eb = 0;
     ULONG lo = ~0UL, hi = 0, k, t0 = ogles2_clock_us(), uid = 0, serial = 0;
     BOOL restart;
 
@@ -4312,21 +4375,22 @@ static void draw_elements(struct OGLES3Context *ctx, GLenum mode, GLsizei count,
         }
         if (in) {
             indices = in;
-            const struct OGLES3BufferHead *eb = OGLES3_BH(ogles2_buffer_element(ctx));
+            eb = OGLES3_BH(ogles2_buffer_element(ctx));
             serial = eb->serial;
             uid = eb->uid;
         } else if (!indices)
             return;
     }
-    /* The same indices of the same element buffer data as the last draw
-     * from a buffer: their range again, unscanned. */
-    d = uid ? draw_state(ctx) : 0;
-    ir = d ? &d->ir[IC_SLOT(uid, indices, count)] : 0;
-    if (ir && !range && ir->uid == uid && ir->serial == serial && ir->ptr == indices && ir->count == count &&
-        ir->type == type && ir->restart == restart) {
-        lo = ir->lo;
-        hi = ir->hi;
-        goto range_known;
+    /* Indices of an element buffer drawn before and unchanged since: their
+     * range again, unscanned. */
+    if (uid && !range && (d = draw_state(ctx)) != 0) {
+        ir = range_find(d, eb, indices, count, (ULONG)count * index_size(type), IR_KEY(type, restart));
+        if (ir && ir->serial == serial) {
+            lo = ir->lo;
+            hi = ir->hi;
+            serial = ir->content; /* the job's copy of them holds too (draw_arrays) */
+            goto range_known;
+        }
     }
 scan:
     ctx->n_scans++;
@@ -4400,13 +4464,14 @@ scan:
         lo = (ULONG)l;
         hi = (ULONG)h;
     }
-    if (ir && !range) {
+    if (ir) {
+        if (!eb->block_serial)
+            ogles2_buffer_blocks(ogles2_buffer_element(ctx));
         ir->uid = uid;
-        ir->serial = serial;
+        ir->serial = ir->content = serial;
         ir->ptr = indices;
         ir->count = count;
-        ir->type = type;
-        ir->restart = restart;
+        ir->key = IR_KEY(type, restart);
         ir->lo = lo;
         ir->hi = hi;
     }

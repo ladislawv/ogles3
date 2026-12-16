@@ -32,6 +32,7 @@
 #define BClose OGLES2Close
 #else
 #include <proto/ogles3.h>
+#include <GLES3/gl3.h>
 #define LIB "ogles3"
 #define BOpen OGLES3Open
 #define BClose OGLES3Close
@@ -72,6 +73,8 @@ static GLuint prog[3];
 static GLint u_mvp[3], u_color[3];
 static GLuint tex[4], vbo, ibo, svbo, sibo; /* svbo, sibo: GL_STATIC_DRAW, made once */
 #define MESHES 64   /* draw_static_meshes: more than a job's index copies kept (draw.c's 16) */
+#define SCENE 400   /* scene_*: a game port's frame (2026-12-16): as many meshes, each a VAO, drawn once a frame */
+#define SCENE_NI(k) (60 + ((k) & 7) * 60) /* their indices: 60 to 480, 270 on average */
 static GLuint mvbo, mibo; /* MESHES meshes, each NV vertices and NI indices, GL_STATIC_DRAW */
 static UBYTE vdata[NV * VSTRIDE];
 static UWORD idata[NI];
@@ -422,6 +425,90 @@ static void t_mix(int n)
     }
 }
 
+#ifndef BENCH_OGLES2
+/* A game port's frame by its counts (a report of 2026-12-16: 385 draws, 390
+ * VAO binds and 429 program or uniform changes a frame): SCENE static
+ * meshes of different sizes in one vertex and one index buffer, each with a
+ * vertex array object of its own, each drawn once a frame (a round). */
+static GLuint scvbo, scibo, scvao[SCENE];
+static ULONG scoff[SCENE];
+static BOOL scene_setup(void)
+{
+    static UWORD mi[SCENE_NI(7)];
+    ULONG o = 0;
+    int k, i;
+    if (!strstr((const char *)glGetString(GL_VERSION), "ES 3"))
+        return FALSE;
+    if (scvbo)
+        return TRUE;
+    for (k = 0; k < SCENE; k++) {
+        scoff[k] = o;
+        o += SCENE_NI(k) * 2;
+    }
+    glGenBuffers(1, &scvbo);
+    glGenBuffers(1, &scibo);
+    glGenVertexArrays(SCENE, scvao);
+    glBindVertexArray(scvao[0]);
+    glBindBuffer(GL_ARRAY_BUFFER, scvbo);
+    glBufferData(GL_ARRAY_BUFFER, SCENE * NV * VSTRIDE, 0, GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, scibo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, o, 0, GL_STATIC_DRAW);
+    for (k = 0; k < SCENE; k++) {
+        glBufferSubData(GL_ARRAY_BUFFER, k * NV * VSTRIDE, NV * VSTRIDE, vdata);
+        for (i = 0; i < SCENE_NI(k); i++)
+            mi[i] = (UWORD)((i / 3 + i % 3) % NV + k * NV);
+        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, scoff[k], SCENE_NI(k) * 2, mi);
+    }
+    for (k = 0; k < SCENE; k++) {
+        glBindVertexArray(scvao[k]);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, scibo);
+        for (i = 0; i < 3; i++)
+            glEnableVertexAttribArray(i);
+        pointers(0); /* the indices hold the mesh's place */
+    }
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    return TRUE;
+}
+static void t_bindvao(int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        glBindVertexArray(scvao[i % SCENE]);
+    glBindVertexArray(0);
+}
+static void scene(int n, int update)
+{
+    static const UWORD three[4] = {0, 1, 2, 0};
+    int i;
+    glBindBuffer(GL_COPY_WRITE_BUFFER, scibo);
+    for (i = 0; i < n; i++) {
+        int k = i % SCENE;
+        /* 8 bytes of a mesh drawn later in the frame: their values' own */
+        if (update && !(i % update)) {
+            int m = (k + 37) % SCENE, j;
+            UWORD w[4];
+            for (j = 0; j < 4; j++)
+                w[j] = (UWORD)((j / 3 + three[j]) % NV + m * NV);
+            glBufferSubData(GL_COPY_WRITE_BUFFER, scoff[m], 8, w);
+        }
+        glBindVertexArray(scvao[k]);
+        glUniform4f(u_color[0], 1.0f, 1.0f, 1.0f, (k & 1) ? 1.0f : 0.5f);
+        glDrawElements(GL_TRIANGLES, SCENE_NI(k), GL_UNSIGNED_SHORT, (void *)scoff[k]);
+    }
+    glBindVertexArray(0);
+}
+static void t_scene(int n)
+{
+    scene(n, 0);
+}
+/* with a small index update before every 8th draw */
+static void t_scene_upd(int n)
+{
+    scene(n, 8);
+}
+#endif
+
 /* Runs a test in rounds of `per` calls, a swap after each round (outside the
  * time), for about ms milliseconds; the time a call. */
 static double run(test_fn f, int per, int ms, ULONG *calls)
@@ -469,6 +556,11 @@ int main(int argc, char **argv)
         {"draw_program_switched", t_draw_prog, 100},
         {"draw_texture_switched", t_draw_tex, 100},
         {"draw_matrix_pointers", t_draw_state, 100},
+#ifndef BENCH_OGLES2
+        {"glBindVertexArray", t_bindvao, 400},
+        {"scene_vao_per_draw", t_scene, SCENE},
+        {"scene_index_updates", t_scene_upd, SCENE},
+#endif
         {"frame_mix_per_draw", t_mix, 71},
     };
     struct BitMap *bm = 0;
@@ -530,6 +622,10 @@ int main(int argc, char **argv)
         double us;
         if (only && strcmp(only, tests[k].name))
             continue;
+#ifndef BENCH_OGLES2
+        if ((tests[k].f == t_bindvao || tests[k].f == t_scene || tests[k].f == t_scene_upd) && !scene_setup())
+            continue; /* an ES 2.0 context */
+#endif
         us = run(tests[k].f, tests[k].per, ms, &calls);
         printf("TEST %s %-24s %8lu ns (%lu)\n", LIB, tests[k].name, (unsigned long)(us * 1000.0 + 0.5),
                (unsigned long)calls);

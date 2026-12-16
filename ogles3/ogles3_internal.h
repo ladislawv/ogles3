@@ -955,7 +955,11 @@ struct OGLES3Context
     ULONG p_jobs, p_renames;
     ULONG probe;                    /* OGLES3_PROBE_*, from ENV:OGLES3/Probe (context.c) */
     ULONG probe_addr;               /* OGLES3_PROBE_ADDR's buffer (4 KB, the test's) */
-    struct OGLES3Array array[OGLES3_MAX_VERTEX_ATTRIBS];
+    /* The attribute arrays: the bound vertex array object's own (vao.c: a
+     * bind only moves the pointer), array0 without one. Set before the
+     * context joins its share group, never NULL. */
+    struct OGLES3Array *array;
+    struct OGLES3Array array0[OGLES3_MAX_VERTEX_ATTRIBS];
     struct OGLES3Share *share;      /* the objects (alone in the group without OGLES3_CCT_SHARE_WITH) */
     struct OGLES3Context *share_next; /* the group's next member */
     struct OGLES3Program *program;  /* glUseProgram */
@@ -1522,6 +1526,14 @@ const UBYTE *ogles2_buffer_stream(const struct OGLES3Buffer *b);
 /* Its data's serial (changes with every change) and *uid, the buffer's own
  * (no other buffer, deleted or not, has it): together they name its data. */
 ULONG ogles2_buffer_serial(const struct OGLES3Buffer *b, ULONG *uid);
+/* An element buffer's data in blocks of 256 bytes, each with the data
+ * serial of its last change (whole_serial: of the last change of all of it):
+ * an index range scanned at serial s still holds while its blocks and the
+ * whole changed at s or before (draw.c, range_find), so a glBufferSubData
+ * elsewhere in the buffer costs no scan. Made at the first scan
+ * (ogles2_buffer_blocks); until then, and without memory for them
+ * (block_serial NULL), every change is one of the whole. */
+#define OGLES3_BLOCK_SHIFT 8
 /* The first members of buffer.c's struct OGLES3Buffer (it checks the
  * layout), read inline where a draw asks for every array: */
 struct OGLES3BufferHead
@@ -1532,7 +1544,9 @@ struct OGLES3BufferHead
     UBYTE *data;
     ULONG serial, uid;
     BOOL deleted;
+    ULONG whole_serial, *block_serial;
 };
+void ogles2_buffer_blocks(struct OGLES3Buffer *b);
 #define OGLES3_BH(b) ((const struct OGLES3BufferHead *)(const void *)(b))
 /* The start of buffer.c's struct OGLES3BufState (asserted there): the
  * GL_ARRAY_BUFFER binding without a call (glVertexAttribPointer) */

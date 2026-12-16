@@ -1,5 +1,32 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
+**Draws of a scene of many meshes (2026-12-16; not released yet).** A report from a game port (A1200, library
+1.1, its game logic on another ARM core; 385 `glDrawElements`, 390 `glBindVertexArray` and 429 program or uniform changes a frame,
+22 ms of m68k time): 33 us a draw, 15 us for the same draw again. Found by reading the code, then measured with three new
+`drawbench` tests (`glBindVertexArray`; `scene_vao_per_draw`: 400 static meshes of 60 to 480 indices, each with a vertex array object, a uniform
+and a draw; `scene_index_updates`: also 8 bytes of indices changed by `glBufferSubData` before every 8th draw):
+- **The index ranges** had 16 slots: in such a frame nearly every draw scanned its indices again (22 to 25 ns an index), and
+  any change of the element buffer dropped all of its ranges. Now 512 sets of 4 (`range_find`, `draw.c`; 64 KB a context from
+  its first draw from an element buffer), and an element buffer keeps the data serial of each 256 bytes' last change
+  (`changed`, `buffer.c`; 1/64 of its size more memory), so only the ranges a change touches are scanned again. 64 blocks a
+  buffer, tried first, were too coarse (50 small updates a frame touched all of them).
+- **A vertex array object's arrays are used in place** (`ctx->array` is a pointer now, object 0's `ctx->array0`): a bind copied
+  3.7 KB out and in, and pushed it through the cache. Loops over the arrays read the pointer once (reading it at each
+  array made the streaming mix 5% slower).
+
+ns a call, before / after, 3 s a test, the two libraries in turn: `scene_vao_per_draw` 15,200 / **9,450**, `scene_index_updates` 15,460 /
+**11,310**, `frame_mix_per_draw` 21,250 / 21,440, `draw_same` 5,750 / 5,900 (2.5% slower), `draw_blend_toggled` 8,070 / 8,180,
+`draw_client_arrays` the same; whole runs of 0.7 s a test: `glBindVertexArray` 840 / 200, `draw_static_meshes` 8,690 / 6,610,
+`draw_matrix_pointers` 14,870 / 13,120. Not explained: the report's bind (5.9 us) and its repeated draw (15 us) are several times
+drawbench's; its own numbers with this library and `ENV:OGLES3/Probe` P would tell.
+Tested: `m8_draw` has six checks more ("index ranges": each way to change indices; five fail in a library that keeps the
+ranges too long), `m8-5` 408 passed, none failed; `m8-1` 1,105 passed and 7 failed, `m8-4` 14 and 2, the same ones as in
+November (they expect a 3.0-only build). dEQP-GLES3 `buffer`, `draw`, `vertex_arrays`,
+`vertex_array_objects`, `default_vertex_array_object`, `instanced`, `primitive_restart` and `lifetime`, and dEQP-GLES31
+`vertex_attribute_binding`, `draw_base_vertex` and `draw_indirect`, each whole: 2,989 passed, 18 not supported, none failed. Not run: games and demos.
+**Next here:** the fragment shader's uniform stream is written at every draw, changed or not (`vertex_uniforms` keeps the
+others').
+
 **Release 1.0.4-beta1 (2026-12-10, the developer's request; tag `v1.0.4-beta1` and a GitHub pre-release):** the library
 1.3 (10.12.2026) with the fix below, `auto` without the loading frames and `OGLES3Open`'s newer library; the
 compiler unchanged (1.1). Install-ogles3 checks for 1.3. `build_release.sh dist sdl`: the archives in `release/dist/`.

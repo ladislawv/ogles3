@@ -13,6 +13,7 @@
  *   size   textureSize of a 16x8 texture, and of its base level 1 (8x4)
  *   vertex id  gl_VertexID's real numbers: glDrawArrays from vertex 3,
  *          indices as given, with a base vertex, and past 8-bit indices
+ *   index ranges  a draw after a change of its indices, by every way
  *   variant, 32-bit samplers, alpha to coverage  draw-time variants by key
  *          (item 5): compiled at the first draw with the compiler, from the
  *          cache's .v3dx without it, or from a shipped .v3dw
@@ -697,6 +698,127 @@ static void test_vao(void)
           "vertex array objects: the second's arrays and element buffer (green)");
     glBindVertexArray(0);
     glDeleteVertexArrays(2, va);
+    glDeleteBuffers(4, bu);
+    glDeleteProgram(p);
+}
+
+/* The index ranges the library keeps between draws (draw.c, range_find): a
+ * draw after a change of its indices, by each way there is to change them,
+ * reads the new ones; a change elsewhere in the buffer changes nothing. A
+ * red triangle over the left half (vertices 0 to 2) and a green one over
+ * the right (3 to 5, past the red's range), in a buffer of several blocks,
+ * at offsets within one and across two. */
+static void index_mesh(GLushort *i, int green)
+{
+    int k;
+    for (k = 0; k < 6; k++)
+        i[k] = (GLushort)(k % 3 + (green ? 3 : 0));
+}
+
+static int index_draw(ULONG off, int green)
+{
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, (const void *)off);
+    return green ? pixel_is(60, 32, 0, 255, 0, 255, 0) && pixel_is(4, 32, 0, 0, 0, 0, 0)
+                 : pixel_is(4, 32, 255, 0, 0, 255, 0) && pixel_is(60, 32, 0, 0, 0, 0, 0);
+}
+
+static void test_index_ranges(void)
+{
+    static const GLfloat tri[12] = { -1, -3, -1, 3, -0.1f, 0, 1, -3, 1, 3, 0.1f, 0 };
+    static const GLfloat cols[24] = { 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 };
+    static GLushort all[32768]; /* 64 KB: 1 KB a block */
+    static const ULONG at[2] = { 2048, 8 * 1024 - 6 };
+    GLuint p = program("es3flat"), va, bu[4];
+    GLint pos, col;
+    GLushort red[6], green[6], *m;
+    int k, ok[6] = { 1, 1, 1, 1, 1, 1 };
+    if (!p) {
+        check(0, "index ranges: es3flat links");
+        return;
+    }
+    index_mesh(red, 0);
+    index_mesh(green, 1);
+    pos = glGetAttribLocation(p, "pos");
+    col = glGetAttribLocation(p, "col");
+    glGenVertexArrays(1, &va);
+    glGenBuffers(4, bu);
+    glBindVertexArray(va);
+    glBindBuffer(GL_ARRAY_BUFFER, bu[0]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(tri), tri, GL_STATIC_DRAW);
+    glVertexAttribPointer((GLuint)pos, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray((GLuint)pos);
+    glBindBuffer(GL_ARRAY_BUFFER, bu[1]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(cols), cols, GL_STATIC_DRAW);
+    glVertexAttribPointer((GLuint)col, 4, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray((GLuint)col);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bu[2]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(all), all, GL_STATIC_DRAW);
+    glBindBuffer(GL_COPY_READ_BUFFER, bu[3]);
+    glBufferData(GL_COPY_READ_BUFFER, sizeof(green), green, GL_STATIC_DRAW);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, bu[2]);
+    glUseProgram(p);
+    for (k = 0; k < 2; k++) {
+        ULONG o = at[k];
+        /* green first: a range kept too long then starts past the red's
+         * vertices (the red's would do for the green) */
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o, sizeof(green), green);
+        ok[0] &= index_draw(o, 1);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o, sizeof(red), red);
+        ok[0] &= index_draw(o, 0) && index_draw(o, 0);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o, sizeof(green), green);
+        ok[0] &= index_draw(o, 1);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o, 6, red);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o + 6, 6, red);
+        ok[0] &= index_draw(o, 0);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o + 6, 6, green); /* half of them: both triangles */
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, (const void *)o);
+        ok[0] &= pixel_is(4, 32, 255, 0, 0, 255, 0) && pixel_is(60, 32, 0, 255, 0, 255, 0);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o, sizeof(red), red);
+        ok[1] &= index_draw(o, 0);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, 32768, sizeof(green), green); /* elsewhere */
+        ok[1] &= index_draw(o, 0) && index_draw(32768, 1) && index_draw(o, 0);
+        /* both in one frame, a change between them */
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, (const void *)o);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o, sizeof(green), green);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, (const void *)o);
+        ok[2] &= pixel_is(4, 32, 255, 0, 0, 255, 0) && pixel_is(60, 32, 0, 255, 0, 255, 0);
+        if ((m = glMapBufferRange(GL_COPY_WRITE_BUFFER, (GLintptr)o, sizeof(red), GL_MAP_WRITE_BIT)) != 0)
+            memcpy(m, red, sizeof(red));
+        glUnmapBuffer(GL_COPY_WRITE_BUFFER);
+        ok[3] &= m && index_draw(o, 0);
+        if ((m = glMapBufferRange(GL_COPY_WRITE_BUFFER, (GLintptr)o - 1024, 2048,
+                                  GL_MAP_WRITE_BIT | GL_MAP_FLUSH_EXPLICIT_BIT)) != 0) {
+            memcpy((UBYTE *)m + 1024, green, sizeof(green));
+            glFlushMappedBufferRange(GL_COPY_WRITE_BUFFER, 1024, sizeof(green));
+        }
+        glUnmapBuffer(GL_COPY_WRITE_BUFFER);
+        ok[3] &= m && index_draw(o, 1);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)o, sizeof(red), red);
+        ok[4] &= index_draw(o, 0);
+        glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, (GLintptr)o, sizeof(green));
+        ok[4] &= index_draw(o, 1);
+        memcpy((UBYTE *)all + o, red, sizeof(red)); /* all of it again, the same size */
+        glBufferData(GL_COPY_WRITE_BUFFER, sizeof(all), all, GL_STATIC_DRAW);
+        ok[5] &= index_draw(o, 0);
+        memcpy((UBYTE *)all + o, green, sizeof(green)); /* and a smaller one */
+        glBufferData(GL_COPY_WRITE_BUFFER, sizeof(all) / 2, all, GL_STATIC_DRAW);
+        ok[5] &= index_draw(o, 1);
+        glBufferData(GL_COPY_WRITE_BUFFER, sizeof(all), all, GL_STATIC_DRAW);
+    }
+    check(ok[0], "index ranges: glBufferSubData of a mesh's indices, whole and in part");
+    check(ok[1], "index ranges: glBufferSubData elsewhere in the buffer");
+    check(ok[2], "index ranges: a change between two draws of a frame");
+    check(ok[3], "index ranges: glMapBufferRange, unmapped and flushed");
+    check(ok[4], "index ranges: glCopyBufferSubData");
+    check(ok[5] && glGetError() == GL_NO_ERROR, "index ranges: glBufferData, the same size and another");
+    glBindVertexArray(0);
+    glBindBuffer(GL_COPY_READ_BUFFER, 0);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    glDeleteVertexArrays(1, &va);
     glDeleteBuffers(4, bu);
     glDeleteProgram(p);
 }
@@ -4659,6 +4781,7 @@ int main(void)
     test_pixel_store();
     test_pixel_buffer();
     test_vao();
+    test_index_ranges();
     test_instanced();
     test_formats();
     test_fence();
