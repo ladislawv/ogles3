@@ -84,7 +84,14 @@ path about **+2%** (`draw_same` +1.9, `draw_client_arrays` +1.6, the state-chang
 again: the rest is `copy_array`'s tag check). Tried and dropped: the in-place tests moved out of `draw_arrays` (779
 references): at two of three paddings `frame_mix_per_draw` 25.1 us against 21.4 (placement). The station stopped
 answering twice today (once before any run of ours, once in a run of the committed code padded); not known why.
-**Next here:** (1) and (2) are done (above, uncommitted on `es32`): a test build for the port, whose frames are
+**Test build 1.5 for the port (2026-12-17):** commit `03bccf8` built as the library 1.5 (17.12.2026) in an export
+(the source still 1.3): `ogles3-1.5-test-20261217.lha` in `tests/a1200/out/testbuild/`, not in git: the library,
+`drawbench` (unchanged since 1.4) and a ReadMe asking for the race 1.4 against 1.5 and with and without probe `I`, a
+probe P log (its "indices read where they lie"), `drawbench` and the freeze. Its library is `ogles3.nj`'s code (the
+measured build above). The next release's library must be newer than 1.5. Installed on the A1200 (`Version`: 1.5);
+the station then stopped answering during `m8-5` with it (the third time today, the first before any run of ours), so
+that run has no results.
+**Next here:** (1) and (2) are done (above, commit `03bccf8` on `es32`): a test build for the port, whose frames are
 mostly static meshes; (2b) the ~2% they cost the other draws (`draw_arrays`' spills); (2c) `gpu_elements`' base vertex
 (above); (3) `draw_same`'s 5%; (4) the uniform stream's cost a word (~48 ns); the fragment
 shader's written at every draw, changed or not (`vertex_uniforms` keeps the others'). For the port, no library change:
