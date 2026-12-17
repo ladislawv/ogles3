@@ -89,8 +89,9 @@ answering twice today (once before any run of ours, once in a run of the committ
 `drawbench` (unchanged since 1.4) and a ReadMe asking for the race 1.4 against 1.5 and with and without probe `I`, a
 probe P log (its "indices read where they lie"), `drawbench` and the freeze. Its library is `ogles3.nj`'s code (the
 measured build above). The next release's library must be newer than 1.5. Installed on the A1200 (`Version`: 1.5);
-the station then stopped answering during `m8-5` with it (the third time today, the first before any run of ours), so
-that run has no results.
+the station then stopped answering during `m8-5` with it (the third time today, the first before any run of ours), and
+the copy in `LIBS:` was lost with it. After a power cycle, installed again: `m8-5` 420 PASS, 0 FAIL with the library
+1.5 (its log: "ogles3.library 1.5 init"; `results/ogles2-m8-5-20261217-201219`).
 **Next here:** (1) and (2) are done (above, commit `03bccf8` on `es32`): a test build for the port, whose frames are
 mostly static meshes; (2b) the ~2% they cost the other draws (`draw_arrays`' spills); (2c) `gpu_elements`' base vertex
 (above); (3) `draw_same`'s 5%; (4) the uniform stream's cost a word (~48 ns); the fragment
