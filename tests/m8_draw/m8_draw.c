@@ -823,6 +823,184 @@ static void test_index_ranges(void)
     glDeleteProgram(p);
 }
 
+/* Indices the GPU reads in the element buffer itself, not copied (draw.c,
+ * indices_in_place: every array a static buffer's), and the static arrays'
+ * copies kept across jobs (copy_array). Vertices 0-9 off screen, 10-12 a
+ * red triangle over the left half, 13-15 a green one over the right: an
+ * index range that does not start at 0. One element buffer holds 8-, 16-
+ * and 32-bit indices, a strip with a restart and indices from 0 for a base
+ * vertex. Arrays that are not static (a dynamic buffer, a client array, an
+ * instanced one) must not be moved as the static ones are. */
+enum { IP_U8 = 0, IP_U16 = 4, IP_U32 = 12, IP_STRIP = 24, IP_ZERO = 40, IP_BYTES = 48 };
+
+static int ip_draw(GLenum mode, GLsizei n, GLenum type, int off, int clear)
+{
+    if (clear)
+        glClear(GL_COLOR_BUFFER_BIT);
+    glDrawElements(mode, n, type, (const void *)(ULONG)off);
+    return 1;
+}
+
+/* the left half (r1 g1 b1) and the right (r2 g2 b2); -1: black */
+static int ip_is(int r1, int g1, int b1, int r2, int g2, int b2)
+{
+    return (r1 < 0 ? pixel_is(4, 32, 0, 0, 0, 0, 0) : pixel_is(4, 32, r1, g1, b1, 255, 0)) &&
+           (r2 < 0 ? pixel_is(60, 32, 0, 0, 0, 0, 0) : pixel_is(60, 32, r2, g2, b2, 255, 0));
+}
+
+static void test_in_place(void)
+{
+    static GLfloat pos[32], col[64], cl[64];
+    static const GLubyte i8[3] = { 10, 11, 12 };
+    static const GLushort i16[3] = { 13, 14, 15 }, strip[7] = { 10, 11, 12, 0xFFFF, 13, 14, 15 };
+    static const GLushort zero[3] = { 0, 1, 2 };
+    static const GLuint i32[3] = { 10, 11, 12 };
+    static const GLfloat tri[12] = { -1, -3, -1, 3, -0.1f, 0, 1, -3, 1, 3, 0.1f, 0 };
+    static const GLfloat blue[12] = { 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1 };
+    static const GLfloat yellow[12] = { 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1 };
+    GLubyte idx[IP_BYTES];
+    GLuint p = program("es3flat"), va, bu[5];
+    GLint ap, ac;
+    int k, ok;
+    if (!p) {
+        check(0, "indices in place: es3flat links");
+        return;
+    }
+    for (k = 0; k < 16; k++) {
+        pos[2 * k] = pos[2 * k + 1] = 5.0f; /* off screen */
+        col[4 * k + 3] = 1.0f;
+        col[4 * k + (k < 13 ? 0 : 1)] = 1.0f; /* red to vertex 12, then green */
+    }
+    memcpy(pos + 20, tri, sizeof(tri));
+    memset(idx, 0, sizeof(idx));
+    memcpy(idx + IP_U8, i8, sizeof(i8));
+    memcpy(idx + IP_U16, i16, sizeof(i16));
+    memcpy(idx + IP_U32, i32, sizeof(i32));
+    memcpy(idx + IP_STRIP, strip, sizeof(strip));
+    memcpy(idx + IP_ZERO, zero, sizeof(zero));
+    ap = glGetAttribLocation(p, "pos");
+    ac = glGetAttribLocation(p, "col");
+    glGenVertexArrays(1, &va);
+    glGenBuffers(5, bu);
+    glBindVertexArray(va);
+    glBindBuffer(GL_ARRAY_BUFFER, bu[0]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(pos), pos, GL_STATIC_DRAW);
+    glVertexAttribPointer((GLuint)ap, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray((GLuint)ap);
+    glBindBuffer(GL_ARRAY_BUFFER, bu[1]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(col), col, GL_STATIC_DRAW);
+    glVertexAttribPointer((GLuint)ac, 4, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray((GLuint)ac);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bu[2]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(idx), idx, GL_STATIC_DRAW);
+    glUseProgram(p);
+
+    ok = ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, IP_U8, 1) && ip_is(255, 0, 0, -1, 0, 0);
+    ok &= ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1) && ip_is(-1, 0, 0, 0, 255, 0);
+    ok &= ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_INT, IP_U32, 1) && ip_is(255, 0, 0, -1, 0, 0);
+    ok &= ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1) && ip_is(-1, 0, 0, 0, 255, 0);
+    check(ok, "indices in place: 8-, 16- and 32-bit indices of one buffer, a frame each");
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, IP_U8, 1);
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 0);
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_INT, IP_U32, 0);
+    check(ip_is(255, 0, 0, 0, 255, 0), "indices in place: 8-, 16- and 32-bit indices of one buffer in one frame");
+    glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+    ip_draw(GL_TRIANGLE_STRIP, 7, GL_UNSIGNED_SHORT, IP_STRIP, 1);
+    glDisable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+    check(ip_is(255, 0, 0, 0, 255, 0), "indices in place: a strip with a restart");
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDrawElementsBaseVertexOES(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, (const void *)IP_ZERO, 13);
+    ok = ip_is(-1, 0, 0, 0, 255, 0);
+    glDrawElementsBaseVertexOES(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, (const void *)IP_ZERO, 10);
+    check(ok && ip_is(255, 0, 0, 0, 255, 0), "indices in place: indices from 0 with base vertices 13 and 10");
+
+    /* the colours from a dynamic buffer (copied from the range's first
+     * vertex), then instanced (element 0 for every vertex): blue */
+    memcpy(cl, col, sizeof(cl));
+    memcpy(cl + 52, blue, sizeof(blue));
+    memcpy(cl, blue, 16);
+    glBindBuffer(GL_ARRAY_BUFFER, bu[3]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(cl), cl, GL_DYNAMIC_DRAW);
+    glVertexAttribPointer((GLuint)ac, 4, GL_FLOAT, GL_FALSE, 0, 0);
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1);
+    check(ip_is(-1, 0, 0, 0, 0, 255), "indices in place: not with a dynamic buffer's colours");
+    glBindBuffer(GL_ARRAY_BUFFER, bu[1]);
+    glVertexAttribPointer((GLuint)ac, 4, GL_FLOAT, GL_FALSE, 0, 0);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, 16, blue); /* vertex 0's, off screen */
+    glVertexAttribDivisor((GLuint)ac, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDrawElementsInstanced(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, (const void *)IP_U16, 1);
+    glVertexAttribDivisor((GLuint)ac, 0);
+    check(ip_is(-1, 0, 0, 0, 0, 255), "indices in place: an instanced array of static colours (element 0)");
+    glBindVertexArray(0); /* client arrays: object 0's */
+    glBindBuffer(GL_ARRAY_BUFFER, bu[0]);
+    glVertexAttribPointer((GLuint)ap, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray((GLuint)ap);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glVertexAttribPointer((GLuint)ac, 4, GL_FLOAT, GL_FALSE, 0, cl);
+    glEnableVertexAttribArray((GLuint)ac);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bu[2]);
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1);
+    check(ip_is(-1, 0, 0, 0, 0, 255), "indices in place: not with a client array's colours");
+    glDisableVertexAttribArray((GLuint)ap);
+    glDisableVertexAttribArray((GLuint)ac);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glBindVertexArray(va);
+
+    /* The element buffer changed between two draws of a frame (the form the
+     * first read is in use: the second copies its indices, and so does a
+     * third of that frame, of another type), then drawn in the next frame
+     * (the form brought up to date), then written through a mapping. */
+    {
+        static const GLushort left[3] = { 10, 11, 12 };
+        GLushort *m;
+        ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1);
+        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, IP_U16, sizeof(left), left);
+        ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 0);
+        ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, IP_U8, 0);
+        ok = ip_is(255, 0, 0, 0, 255, 0);
+        ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1);
+        check(ok && ip_is(255, 0, 0, -1, 0, 0),
+              "indices in place: the element buffer changed between two draws of a frame, then the next frame");
+        ok = 0;
+        if ((m = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, IP_U16, sizeof(i16), GL_MAP_WRITE_BIT)) != 0) {
+            memcpy(m, i16, sizeof(i16));
+            ok = glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER) == GL_TRUE;
+        }
+        ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1);
+        check(ok && ip_is(-1, 0, 0, 0, 255, 0), "indices in place: the element buffer written through a mapping");
+    }
+
+    /* A static buffer's copy kept across jobs: changed between frames (the
+     * copy changed in place), within one (a new copy), then another buffer
+     * in its place. */
+    glBindBuffer(GL_ARRAY_BUFFER, bu[1]);
+    ok = ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1) && ip_is(-1, 0, 0, 0, 255, 0);
+    glBufferSubData(GL_ARRAY_BUFFER, 13 * 16, sizeof(blue), blue);
+    ok &= ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 1) && ip_is(-1, 0, 0, 0, 0, 255);
+    check(ok, "static arrays: colours changed between two frames");
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, IP_U8, 1);
+    glBufferSubData(GL_ARRAY_BUFFER, 10 * 16, sizeof(yellow), yellow);
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IP_U16, 0);
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, IP_U8, 0);
+    check(ip_is(255, 255, 0, 0, 0, 255), "static arrays: colours changed between two draws of a frame");
+    for (k = 0; k < 64; k++)
+        cl[k] = 1.0f;
+    glBindBuffer(GL_ARRAY_BUFFER, bu[4]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(cl), cl, GL_STATIC_DRAW);
+    glVertexAttribPointer((GLuint)ac, 4, GL_FLOAT, GL_FALSE, 0, 0);
+    glDeleteBuffers(1, &bu[1]);
+    ip_draw(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, IP_U8, 1);
+    check(ip_is(255, 255, 255, -1, 0, 0) && glGetError() == GL_NO_ERROR,
+          "static arrays: another buffer in place of a deleted one");
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glDeleteVertexArrays(1, &va);
+    glDeleteBuffers(1, &bu[0]);
+    glDeleteBuffers(3, &bu[2]);
+    glDeleteProgram(p);
+}
+
 /* ES 3.0's instanced draws: es3inst moves instance i right by i; a quad
  * over the left half drawn twice is the whole picture, each half in its
  * instanced colour; a divisor of 2 gives both instances the first. */
@@ -4782,6 +4960,7 @@ int main(void)
     test_pixel_buffer();
     test_vao();
     test_index_ranges();
+    test_in_place();
     test_instanced();
     test_formats();
     test_fence();

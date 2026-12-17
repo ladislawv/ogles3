@@ -1,6 +1,6 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
-**Draws of a scene of many meshes (2026-12-16; not released yet).** A report from a game port (A1200, library
+**Draws of a scene of many meshes (2026-12-16; not released yet; the port measured 14% less m68k time a frame, below).** A report from a game port (A1200, library
 1.1, its game logic on another ARM core; 385 `glDrawElements`, 390 `glBindVertexArray` and 429 program or uniform changes a frame,
 22 ms of m68k time): 33 us a draw, 15 us for the same draw again. Found by reading the code, then measured with three new
 `drawbench` tests (`glBindVertexArray`; `scene_vao_per_draw`: 400 static meshes of 60 to 480 indices, each with a vertex array object, a uniform
@@ -23,9 +23,73 @@ Tested: `m8_draw` has six checks more ("index ranges": each way to change indice
 ranges too long), `m8-5` 408 passed, none failed; `m8-1` 1,105 passed and 7 failed, `m8-4` 14 and 2, the same ones as in
 November (they expect a 3.0-only build). dEQP-GLES3 `buffer`, `draw`, `vertex_arrays`,
 `vertex_array_objects`, `default_vertex_array_object`, `instanced`, `primitive_restart` and `lifetime`, and dEQP-GLES31
-`vertex_attribute_binding`, `draw_base_vertex` and `draw_indirect`, each whole: 2,989 passed, 18 not supported, none failed. Not run: games and demos.
-**Next here:** the fragment shader's uniform stream is written at every draw, changed or not (`vertex_uniforms` keeps the
-others').
+`vertex_attribute_binding`, `draw_base_vertex` and `draw_indirect`, each whole: 2,989 passed, 18 not supported, none failed.
+**Games, 1.0.4-beta1's library against the test build below, in turn (2026-12-16): no difference, and none drawn wrong.** Quake III
+(build 299, demo `four`, 640x480, three runs each) 111.4, 111.3, 111.1 / 111.8, 111.6, 111.2 fps, the screenshots after 400 frames
+the same in every pixel. Doom 3 (the ogles3 build of November, `timeDemo demo1`, 1280x720 Low, no shadows) 31.2, 31.0, 31.6, 31.0, 31.2 /
+31.4, 30.6, 30.5, 31.8 fps: the runs' own spread; the screenshots 600 frames in differ as two runs of the same library do. Neither is
+the scene of the report: Quake III streams its vertices and indices, and Doom 3 draws with `glDrawRangeElements`, which never
+scanned them. Not run: the demos.
+**Test build for the port (2026-12-16):** commit `2ba5bb7` built as the library 1.4 (16.12.2026), the source still 1.3 (an installed
+1.3 would win over another 1.3): `ogles3-1.4-test-20261216.lha` (the library, `drawbench`, a ReadMe with what to measure) in
+`tests/a1200/out/testbuild/`, not in git. The next release's library must be newer than 1.4. Installed and run on the A1200 by its ReadMe;
+`m8-5`'s `m8_es31` 105 and `m8_draw` 303 checks passed with it. **Reboot before measuring:** after hours of tests every build was up to
+25% slower in `frame_mix_per_draw` (21 -> 25 to 27 us) and 1.4 seemed slower than 1.3; after a reboot both 21.1.
+**The port's results with the test build (2026-12-17, its report and probe log in `C:\- CPP\shay\`, not in git):** the same
+scripted race (5,196 frames), m68k time to replay a frame 16.9 ms mean (p95 23.3) with 1.1, **14.4 (20.0) with 1.4: 2.4 ms
+less (-14%)**, screenshots byte-identical. Its 5.9 us `glBindVertexArray` was its measuring: with a VNC client connected
+and/or after hours of uptime; fresh, 0.94 (1.1) / 0.27 (1.4), as ours (so a VNC client is one cause to rule out in our
+own drift above). Its drawbench, 1.1 / 1.4: `draw_static_meshes` 11.4 / 9.3, `scene_vao_per_draw` ~17 / 11.6, but
+`draw_same` 7.8 / **8.2** and `frame_mix` 519 / **504 fps** (our 2.5% and 1% slower, there 5% and 3%: to look at).
+With its game logic busy on the other ARM core every test 6-10% slower (the bus, not ours to change). Probe P over the
+race: 409 draws a frame, 8,766 us in them (21.4 us a draw, the probe's 9 clock reads included): 0 index scans; per draw
+uniforms 4.2 us (87 stream words), binning list 3.5, vertex data 3.3 (2.9 static buffers' arrays), checks 3.2, indices 1.9
+(131, copied and rebased into each job), textures 1.8, shaders 1.6, record 1.5. Also from the log: 3.3 jobs a frame
+(a 512x512 framebuffer object drawn between two parts of the default framebuffer's: "kept across a mid-frame flush"), each
+flush about 263 us of CPU (92 list, 121 cache clean, 50 after); "application window", not all of its screen, so each
+swap copies the picture (`ClipBlit`, 1,355 us a frame). Not retested: their freeze with many small index updates.
+**Written 2026-12-17, not yet run on the A1200 (amigentd not answering):** (1) and (2) below. (1)
+`indices_in_place` (`draw.c`) and `ogles2_buffer_index_gpu` (`buffer.c`): an element buffer's GPU form, its blocks
+changed since brought up to date at the next draw, the whole after `glBufferData` or another index size; while a job
+not yet rendered reads it, the draw copies as before. INDEX_BUFFER_SETUP gets the form's start, INDEXED_PRIM_LIST's
+index offset the indices' byte offset (Mesa's `v3dx_draw.c`); probe P counts the draws ("indices read where they
+lie"). (2) each GPU copy has a generation (`struct OGLES3CopyTag` at its start); an array keeps its copy while
+generation and data serial agree, marking it read by each job. `m8_draw`'s `test_in_place` (ten checks), and
+three broken builds to prove them (`ogles3.brkA` to `C` in `tests/a1200/out/`). **Found while at it:** `gpu_elements`
+passes the base vertex as INDEXED_PRIM_LIST's index offset, which is a byte offset into the index buffer (Mesa sends
+the base vertex in BASE_VERTEX_BASE_INSTANCE): GPU-written 32-bit indices with a base vertex other than 0 would be
+read from the wrong place. Not run.
+**Run on the A1200 (2026-12-17):** `m8-5` **420 passed, none failed** (`test_in_place`'s twelve: the ten above, an
+element buffer changed between two draws of a frame and then drawn the next frame, and one written through a mapping).
+Broken builds (`ogles3.brkA` to `D` in `tests/a1200/out/`): 11 failed (A: arrays not moved back), 1 (B: dynamic and
+client arrays moved too: undetectable by drawing, the moved-back copy reads the same vertices; only the instanced check),
+6 (C: stale copy and form used), 4 (D: the form brought up to date while a job reads it; the mapping check cannot fail
+that way: unmapping marks the whole buffer changed). **drawbench, how to measure:** (a) placement alone moves tests by
+up to 8% (the committed source with 512 bytes of unexecuted padding in `draw.c`), so each build is measured at three
+paddings (0, 160, 320 bytes; `/tmp/padb.sh`-style copies) and averaged; (b) the station drifts slower over hours (the
+same build 15% apart in one afternoon), so a reboot first and the order HEAD, new, new, HEAD, HEAD, new; (c) a change's
+own cost from one binary run twice: probe letter **`I`** (`ENV:OGLES3/Probe`, `OGLES3_PROBE_NO_INPLACE`) copies the
+indices as before. The first comparisons' 12-19% on the state-change tests were (a) and (b): with `I` they moved
+under 1.5%. **Found with (c):** reading in place cost a repeated draw 10% and the draws after a mid-frame index change
+8% (a loop over the arrays and a call into `buffer.c` each draw, the failed tries repeated): now the arrays' test is
+`draw_arrays`' own attribute counters (`n_a_hit`, `n_a_stream`, `n_a_client` unmoved), the form's check inline (its
+address, serial, size and last job moved into `struct OGLES3BufferHead`; `glMap*` clears its serial), and a form found
+in use and stale is marked (`idx_busy`) so that job's later draws copy at once. With `I` against without, one binary:
+`draw_static_indexed` -1.7%, `scene_index_updates` -1.7%, `draw_static_meshes` **-8.4%**, `scene_vao_per_draw`
+**-10%**, the rest within 1.5%. **Against HEAD (`2ba5bb7`), rebooted, three paddings each:** `scene_vao_per_draw` 9.09
+-> 7.41 us (**-18.5%**), `draw_static_meshes` -6.5%, `scene_index_updates` -1.3%, but the draws that take neither new
+path about **+2%** (`draw_same` +1.9, `draw_client_arrays` +1.6, the state-change tests +0.6 to +2.3,
+`draw_texture_switched` +4.3, `frame_mix_per_draw` +1.9) and `draw_static_indexed` +3.3: `draw_arrays` spills more
+(738 -> 784 stack-frame references, 8 bytes more frame), from both changes (747 with every in-place line taken out
+again: the rest is `copy_array`'s tag check). Tried and dropped: the in-place tests moved out of `draw_arrays` (779
+references): at two of three paddings `frame_mix_per_draw` 25.1 us against 21.4 (placement). The station stopped
+answering twice today (once before any run of ours, once in a run of the committed code padded); not known why.
+**Next here:** (1) and (2) are done (above, uncommitted on `es32`): a test build for the port, whose frames are
+mostly static meshes; (2b) the ~2% they cost the other draws (`draw_arrays`' spills); (2c) `gpu_elements`' base vertex
+(above); (3) `draw_same`'s 5%; (4) the uniform stream's cost a word (~48 ns); the fragment
+shader's written at every draw, changed or not (`vertex_uniforms` keeps the others'). For the port, no library change:
+a window that is all of a screen of its own (no copy, `window_is_screen`), and its framebuffer object drawn before the
+default framebuffer's first draw (two jobs a frame, not three).
 
 **Release 1.0.4-beta1 (2026-12-10, the developer's request; tag `v1.0.4-beta1` and a GitHub pre-release):** the library
 1.3 (10.12.2026) with the fix below, `auto` without the loading frames and `OGLES3Open`'s newer library; the

@@ -172,6 +172,8 @@ struct OGLES3Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
                     ctx->probe |= OGLES3_PROBE_CPU_UPLOAD;
                 else if (*p == 'K')
                     ctx->probe |= OGLES3_PROBE_CPU_COPY;
+                else if (*p == 'I')
+                    ctx->probe |= OGLES3_PROBE_NO_INPLACE;
             }
             ogles2_log("aglCreateContext2: probes \"%s\" (ENV:OGLES3/Probe)", var);
             if ((ctx->probe & OGLES3_PROBE_ADDR) &&
@@ -374,9 +376,10 @@ void ogles2_aglDestroyContext(struct OGLES3Context *ctx)
                        (ULONG)(ctx->n_uwords / ctx->n_draws), (ULONG)(ctx->n_vbytes / ctx->n_draws),
                        (ULONG)(ctx->n_indices / ctx->n_draws));
         if ((ctx->probe & OGLES3_PROBE_PERIODIC) && ctx->n_draws)
-            ogles2_log("timing: per 100 draws %lu index scans, %lu state packet updates, %lu variant choices",
+            ogles2_log("timing: per 100 draws %lu index scans, %lu state packet updates, %lu variant choices, "
+                       "%lu indices read where they lie",
                        (ULONG)(ctx->n_scans * 100 / ctx->n_draws), (ULONG)(ctx->n_emits * 100 / ctx->n_draws),
-                       (ULONG)(ctx->n_picks * 100 / ctx->n_draws));
+                       (ULONG)(ctx->n_picks * 100 / ctx->n_draws), (ULONG)(ctx->n_inplace * 100 / ctx->n_draws));
         if ((ctx->probe & OGLES3_PROBE_PERIODIC) && ctx->n_draws)
             ogles2_log("timing: per 100 draws attributes: %lu current values, %lu stream copies reused, %lu stream "
                        "copies made, %lu static buffers' copies, %lu client arrays",

@@ -205,6 +205,16 @@ struct OGLES3State
 
 struct OGLES3Buffer; /* buffer.c */
 
+/* The start of buffer.c's GPU copy of a static buffer (asserted there):
+ * gen, set each time the copy is made (never 0; 0 once it is dropped);
+ * the data serial it holds, kept up by changes patched in place; the job
+ * that last read it, which its memory outlives (draw.c, copy_array, keeps
+ * an array's copy across jobs by these). */
+struct OGLES3CopyTag
+{
+    ULONG gen, serial, used_job;
+};
+
 /* glVertexAttribPointer state, one per generic attribute. */
 struct OGLES3Array
 {
@@ -236,13 +246,16 @@ struct OGLES3Array
     ULONG fmt_key, fmt_ctype;
     UWORD fmt_in_bytes, fmt_dst_stride;
     UBYTE fmt_nconv, fmt_vsize, fmt_vtype, fmt_normalized, fmt_is_signed;
-    /* The last GPU copy of a static buffer this array was read from in job
-     * bc_job (draw.c, copy_array): the buffer's uid and data serial, read at
-     * bc_ptr with stride bc_stride in format bc_key; vertex 0 at bc_base,
-     * bc_dst_stride apart, bc_vertices of them. A copy a job read stays
-     * until the job is rendered, and a change of the data bumps the serial. */
+    /* The last GPU copy of a static buffer this array was read from
+     * (draw.c, copy_array): bc_copy, made as copy bc_gen of the buffer of
+     * uid bc_uid (checked first: bc_copy lies in that buffer), read at bc_ptr
+     * with stride bc_stride in format bc_key; vertex 0 at bc_base,
+     * bc_dst_stride apart, bc_vertices of them. Good while the copy is still
+     * generation bc_gen and holds the buffer's data serial; each job that
+     * reads it marks it (used_job), so that it outlives the job. */
     const void *bc_ptr;
-    ULONG bc_job, bc_uid, bc_serial, bc_key, bc_base, bc_dst_stride, bc_vertices;
+    struct OGLES3CopyTag *bc_copy;
+    ULONG bc_gen, bc_uid, bc_key, bc_base, bc_dst_stride, bc_vertices;
     GLsizei bc_stride;
 };
 
@@ -936,6 +949,7 @@ struct OGLES3Context
     double stage[8], p_stage[8];
     double n_uwords, n_vbytes, n_indices; /* probe P: uniform stream words, vertex bytes, indices copied */
     double n_scans, n_emits;        /* probe P: index scans, state packets made (emit_state_all) */
+    double n_inplace;               /* probe P: indexed draws whose indices the GPU read in the buffer (draw.c) */
     double n_picks;                 /* probe P: draws whose variants were chosen anew (draw.c pick_variants) */
     ULONG n_a_const, n_a_hit, n_a_stream, n_a_static, n_a_client; /* probe P: draws' attributes by source */
     /* draw.c: the state the uniform recipes read besides the constant
@@ -1083,6 +1097,7 @@ struct OGLES3Context
 #define OGLES3_PROBE_CPU_UPLOAD 512UL /* U: texture uploads tiled by the CPU, not the TFU (texture.c) */
 #define OGLES3_PROBE_CPU_COPY 1024UL /* K: glCopyTex* through the CPU, not drawn by the GPU (copy.c) */
 #define OGLES3_PROBE_NO_ZS_SAVE 2048UL /* Z: depth and stencil not kept across a mid-frame flush (job.c) */
+#define OGLES3_PROBE_NO_INPLACE 4096UL /* I: element buffers' indices copied, never read where they lie (draw.c) */
 
 void ogles2_state_init(struct OGLES3Context *ctx);
 BOOL ogles2_state_dither(struct OGLES3Context *ctx); /* GL_DITHER enabled */
@@ -1545,6 +1560,13 @@ struct OGLES3BufferHead
     ULONG serial, uid;
     BOOL deleted;
     ULONG whole_serial, *block_serial;
+    /* An element buffer's indices as the GPU reads them where they lie
+     * (buffer.c's ogles2_buffer_index_gpu; draw.c checks them without a
+     * call): their address while they hold data serial idx_serial as
+     * idx_is-byte indices (0: none); the job that last read them; a job
+     * that found them in use and stale (its draws copy their indices). */
+    ULONG idx_addr, idx_serial, idx_job, idx_busy;
+    UBYTE idx_is;
 };
 void ogles2_buffer_blocks(struct OGLES3Buffer *b);
 #define OGLES3_BH(b) ((const struct OGLES3BufferHead *)(const void *)(b))
@@ -1570,7 +1592,11 @@ ULONG ogles2_buffer_copy(struct OGLES3Context *ctx, struct OGLES3Buffer *b, ULON
                          GLenum type, GLboolean normalized, GLsizei stride, ULONG elem_bytes, ULONG out_stride,
                          ULONG *dst_stride, ULONG *vertices,
                          void (*convert)(UBYTE *dst, ULONG dst_stride, const UBYTE *src,
-                                         ULONG src_stride, ULONG count, GLint size, GLenum type));
+                                         ULONG src_stride, ULONG count, GLint size, GLenum type),
+                         struct OGLES3CopyTag **tag);
+/* An element buffer's indices of `is` bytes as the GPU reads them, where
+ * they lie (draw.c): its address of byte 0; 0 when none can be had now. */
+ULONG ogles2_buffer_index_gpu(struct OGLES3Context *ctx, struct OGLES3Buffer *b, ULONG is);
 /* glClear's quad path (draw.c): for clears the tile buffer cannot do. */
 /* A clear drawn as a rectangle: the colour of draw buffers rts (the
  * others left as they are), depth and stencil, with these values (draw.c). */

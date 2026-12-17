@@ -178,6 +178,13 @@ struct OGLES3Draw
     ULONG ir_turn;          /* the way the next new range takes in a full set */
     struct index_copy ic[IC_SLOTS];
     struct stream_copy sc[SC_SLOTS];
+    /* The draw's indices read where they lie (indices_in_place): the element
+     * buffer's GPU form (0: copied, as before) and the indices' byte offset
+     * in it; ip_n: the attribute counters of arrays not from a static buffer
+     * before the draw's (ctx->n_a_hit, n_a_stream, n_a_client). Here, not in
+     * draw_arrays' locals: a value live from its arrays to its packets cost
+     * every draw 10% (drawbench, 2026-12-17). */
+    ULONG ip, ip_off, ip_n;
     /* Each disabled attribute's current value as last written into this
      * control list's state buffer (constant_attrib): its words (the GPU's
      * byte order) and kind, at ca_addr */
@@ -1714,22 +1721,27 @@ static inline __attribute__((always_inline)) BOOL copy_array(struct OGLES3Contex
             return FALSE;
     } else if (a->buffer) {
         ULONG vertices, base, uid = OGLES3_BH(a->buffer)->uid, serial = OGLES3_BH(a->buffer)->serial;
+        struct OGLES3CopyTag *t;
         ctx->n_a_static++;
-        if (a->bc_job == ctx->job_serial && a->bc_uid == uid && a->bc_serial == serial && a->bc_ptr == a->pointer &&
-            a->bc_stride == a->stride && a->bc_key == a->fmt_key) {
-            /* this job's lookup of the same copy (buffer.c's loop over the
-             * copies and its call, once a job an array) */
+        /* The copy this array read last, while it is still that copy and
+         * holds the data (the uid first: bc_copy lies in that buffer), with
+         * no call and no search of the buffer's copies; marked as read by
+         * this job. Kept across jobs: a scene of many meshes draws each
+         * once a frame, in three jobs (the port's, docs/GLES3_PLAN.md). */
+        if (a->bc_uid == uid && (t = a->bc_copy) != 0 && t->gen == a->bc_gen && t->serial == serial &&
+            a->bc_ptr == a->pointer && a->bc_stride == a->stride && a->bc_key == a->fmt_key) {
+            t->used_job = ctx->job_serial;
             base = a->bc_base;
             vertices = a->bc_vertices;
             out->stride = a->bc_dst_stride;
         } else {
             base = ogles2_buffer_copy(ctx, a->buffer, (ULONG)a->pointer, nconv, (GLenum)ctype,
                                       (GLboolean)(out->normalized | (out->read_int ? 2 : 0)), a->stride, in_bytes,
-                                      dst_stride, &out->stride, &vertices, convert_elems);
+                                      dst_stride, &out->stride, &vertices, convert_elems, &t);
             if (base) {
-                a->bc_job = ctx->job_serial;
+                a->bc_copy = t;
+                a->bc_gen = t->gen;
                 a->bc_uid = uid;
-                a->bc_serial = serial;
                 a->bc_ptr = a->pointer;
                 a->bc_stride = a->stride;
                 a->bc_key = a->fmt_key;
@@ -2829,7 +2841,44 @@ struct elements
     ULONG min;            /* the smallest index: subtracted from each */
     BOOL restart;         /* GL_PRIMITIVE_RESTART_FIXED_INDEX: the type's largest index restarts */
     ULONG uid, serial;    /* from an element buffer: its data (ogles2_buffer_serial); uid 0: the application's */
+    struct OGLES3Buffer *buf; /* draw_elements': that buffer (its indices read in place: draw_arrays) */
 };
+
+/* The indices of a draw whose arrays are all static buffers' copies (or
+ * current values: draw_arrays tells by its attribute counters), read by the
+ * GPU in the element buffer's own GPU form (buffer.c, ogles2_buffer_index_gpu),
+ * not copied and rebased into the job: each array's address moved back from
+ * the smallest index's vertex to vertex 0 (plus the base vertex). A copy of
+ * a dynamic buffer or client array, made from the smallest index's vertex,
+ * would be moved back before its start, maybe out of the memory the GPU
+ * reaches. The form's address, the indices' byte offset in it at
+ * d->ip_off; 0: copied as before (the form not to be had now, or in use and
+ * stale in this job, or indices not aligned to their size). The form
+ * checked here, without a call (a call and a loop over the arrays cost a
+ * repeated draw 10%, drawbench 2026-12-17). Out of line: draw_arrays'
+ * registers as they were. */
+static __attribute__((noinline)) ULONG indices_in_place(struct OGLES3Context *ctx, struct OGLES3Draw *d,
+                                                         const struct elements *el, int nslots, struct attr_src *src)
+{
+    struct OGLES3BufferHead *h = (struct OGLES3BufferHead *)(void *)el->buf;
+    ULONG is = el->type == GL_UNSIGNED_INT ? 4 : el->type == GL_UNSIGNED_SHORT ? 2 : 1;
+    ULONG off = (ULONG)((const UBYTE *)el->indices - h->data), at, back;
+    int i;
+    if (h->idx_busy == ctx->job_serial || (off & (is - 1)))
+        return 0;
+    if (h->idx_addr && h->idx_serial == h->serial && h->idx_is == is) {
+        h->idx_job = ctx->job_serial;
+        at = h->idx_addr;
+    } else if (!(at = ogles2_buffer_index_gpu(ctx, el->buf, is)))
+        return 0;
+    if ((back = el->min) != 0)
+        for (i = 0; i < nslots; i++)
+            if (src[i].stride && !src[i].divisor)
+                src[i].address -= back * src[i].stride;
+    d->ip_off = off;
+    ctx->n_inplace++;
+    return at;
+}
 
 /* ---- draw-time variants (docs/GLES3_PLAN.md stage A item 5) ----
  * An OpenGL ES 3 program (a format 2 image) draws with the variants whose
@@ -3811,12 +3860,14 @@ static void draw_arrays(struct OGLES3Context *ctx, struct OGLES3Program *p, GLen
         /* GPU-written buffers, or a gpu_draw's whole arrays: a loop of its
          * own, so the usual one below stays as it was (tests/perf/drawbench) */
         int r = gpu_sources(ctx, p, nslots, first, count, instances, gd != 0, src);
+        d->ip = 0;
         if (r < 0)
             goto nomem;
         if (!r)
             return; /* an array without a complete vertex: nothing drawn */
     } else {
         struct OGLES3Array *const arrs = ctx->array; /* read once: nothing here binds another object */
+        d->ip_n = ctx->n_a_hit + ctx->n_a_stream + ctx->n_a_client;
         for (i = 0; i < nslots; i++) {
             GLuint g = p->slot_attrib[i];
             struct OGLES3Array *arr;
@@ -3853,6 +3904,16 @@ static void draw_arrays(struct OGLES3Context *ctx, struct OGLES3Program *p, GLen
             else if (arr->divisor)
                 src[i].divisor = (UWORD)(arr->divisor > 0xffff ? 0xffff : arr->divisor);
         }
+        /* The indices of an element buffer read where they lie (d->ip),
+         * unrebased: every array a static buffer's copy or a current value
+         * (no other counter moved; an instanced or stride-0 one from a
+         * dynamic buffer too, though it could), not with gl_VertexID (its
+         * own rebasing, below), a negative base vertex, or an index past the
+         * attribute records' largest (0xFFFFFF, shader_record). */
+        d->ip = el && el->buf && ctx->n_a_hit + ctx->n_a_stream + ctx->n_a_client == d->ip_n && !vid &&
+                        !(ctx->probe & OGLES3_PROBE_NO_INPLACE) && (ULONG)first >= el->min &&
+                        el->min + (ULONG)count - 1 <= 0xFFFFFFUL
+                    ? indices_in_place(ctx, d, el, nslots, src) : 0;
     }
     /* An integer array's missing components read the defaults: its w an
      * integer 1 (Mesa's v3d_vertex_state_create), not the shared block's
@@ -3907,6 +3968,14 @@ static void draw_arrays(struct OGLES3Context *ctx, struct OGLES3Program *p, GLen
         if (__builtin_expect(gd != 0, 0) && gd->idx_addr) { /* 32-bit, as they are: nothing rebased (the arrays are whole) */
             ib = (UBYTE *)gd->idx_addr;
             isize = gd->idx_bytes;
+            goto indices_done;
+        }
+        if (d->ip) {
+            /* The element buffer's own, as they are (above): the buffer
+             * from its start, the draw's at the packet's index offset (a
+             * byte offset into it), as Mesa's v3dx_draw.c sets both. */
+            ib = (UBYTE *)d->ip;
+            isize += d->ip_off;
             goto indices_done;
         }
         if (el->uid && ic->job == ctx->job_serial && ic->uid == el->uid && ic->serial == el->serial &&
@@ -3987,7 +4056,7 @@ static void draw_arrays(struct OGLES3Context *ctx, struct OGLES3Program *p, GLen
     }
 
     /* Binning list. */
-    ioffset = __builtin_expect(gd != 0, 0) ? gd->ioffset : 0;
+    ioffset = __builtin_expect(gd != 0, 0) ? gd->ioffset : el && d->ip ? d->ip_off : 0;
     mark(ctx, 6);
     v->current_buf = &v->binning_buf[v->build_slot];
     emit_state(ctx, &d->dd, (int)mode, fs);
@@ -4057,7 +4126,7 @@ static void draw_arrays(struct OGLES3Context *ctx, struct OGLES3Program *p, GLen
         IndexedPrimList(v, HW_PRIM(mode), itype_gl == GL_UNSIGNED_INT     ? v3d_INDEX_TYPE_32_BIT
                                         : itype_gl == GL_UNSIGNED_SHORT ? v3d_INDEX_TYPE_16_BIT
                                                                         : v3d_INDEX_TYPE_8_BIT,
-                        (ULONG)el->count, el->restart, 0);
+                        (ULONG)el->count, el->restart, ioffset);
     } else {
         /* The copies start at `first`: vertex 0 is their first, except for
          * gl_VertexID (the addresses moved back, above). */
@@ -4499,6 +4568,9 @@ range_known:
     el.restart = restart;
     el.uid = uid;
     el.serial = serial;
+    /* a static one's indices may be read where they lie (draw_arrays) */
+    el.buf = eb && !ogles2_buffer_stream_inl((const struct OGLES3Buffer *)(const void *)eb)
+                 ? (struct OGLES3Buffer *)(void *)eb : 0;
     draw_arrays(ctx, p, mode, (GLint)lo, (GLsizei)(hi - lo + 1), &el, instances, 0);
     ctx->n_draws++;
     ctx->sum_draw += (double)(ULONG)(ogles2_clock_us() - t0);
