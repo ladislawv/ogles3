@@ -185,7 +185,7 @@ gain against 1.5 measurable (the sampler: placement, not the work); (4) the unif
 a window that is all of a screen of its own (no copy, `window_is_screen`), and its framebuffer object drawn before the
 default framebuffer's first draw (two jobs a frame, not three).
 
-**Release 1.0.4-beta2 (2026-12-18, the user's request; built, not tagged or published):** the library 1.3 (18.12.2026;
+**Release 1.0.4-beta2 (2026-12-18, the user's request; tag `v1.0.4-beta2` on `b5915fc` and a GitHub pre-release with the six archives and `SHA256SUMS`, 1.0.3 still the latest):** the library 1.3 (18.12.2026;
 the number kept, the user's choice: an installed beta1 1.3 wins over a program's own beta2 1.3, `OGLES3Open`; the
 installer replaces it whatever its version) with the draw path's work since beta1 (`2ba5bb7`, `03bccf8`, `724d7a4`,
 `1985c46`, `b661060`: index ranges kept by block, a VAO bind without a copy, static indices read where they lie, static
