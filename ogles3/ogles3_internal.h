@@ -30,14 +30,14 @@
  * before an installed 1.2. */
 #define OGLES3_LIB_VERSION  1
 #define OGLES3_LIB_REVISION 3
-#define OGLES3_LIB_DATE     "10.12.2026"
+#define OGLES3_LIB_DATE     "18.12.2026"
 /* v3dglslc3's revision (its version is the library's): its own, so that a new
  * library does not need a new compiler, whose new id would have every cache
  * compiled again. */
 #define OGLES3_COMPILER_REVISION 1
 /* the release's name (its archives, release/build_release.sh): a release may
    rebuild a library without a new version.revision */
-#define OGLES3_RELEASE      "1.0.4-beta1"
+#define OGLES3_RELEASE      "1.0.4-beta2"
 
 struct OGLES3Library
 {

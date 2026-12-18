@@ -171,6 +171,15 @@ gain against 1.5 measurable (the sampler: placement, not the work); (4) the unif
 a window that is all of a screen of its own (no copy, `window_is_screen`), and its framebuffer object drawn before the
 default framebuffer's first draw (two jobs a frame, not three).
 
+**Release 1.0.4-beta2 (2026-12-18, the user's request; built, not tagged or published):** the library 1.3 (18.12.2026;
+the number kept, the user's choice: an installed beta1 1.3 wins over a program's own beta2 1.3, `OGLES3Open`; the
+installer replaces it whatever its version) with the draw path's work since beta1 (`2ba5bb7`, `03bccf8`, `724d7a4`,
+`1985c46`, `b661060`: index ranges kept by block, a VAO bind without a copy, static indices read where they lie, static
+arrays' copies kept, no timer reads in draws and uploads, the init line's date and release); the compiler unchanged
+(1.1). `release/ReadMe` section 1, `README.md` and the release texts renamed. `build_release.sh dist sdl`: the
+archives in `release/dist/`. Tested before the build: dEQP-GLES3/31 buffer, draw and vertex array groups with
+`2ba5bb7` only; `m8-5` with each later change; Quake III and Doom 3 with `2ba5bb7`, Doom 3 with `1985c46`. Not run:
+the archive on the A1200, dEQP's groups with the indices read in place.
 **Release 1.0.4-beta1 (2026-12-10, the developer's request; tag `v1.0.4-beta1` and a GitHub pre-release):** the library
 1.3 (10.12.2026) with the fix below, `auto` without the loading frames and `OGLES3Open`'s newer library; the
 compiler unchanged (1.1). Install-ogles3 checks for 1.3. `build_release.sh dist sdl`: the archives in `release/dist/`.
