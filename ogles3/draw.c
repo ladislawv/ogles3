@@ -2814,6 +2814,26 @@ static inline BOOL packets_ok(V3DContext *v)
 
 /* ---- glDrawArrays ---- */
 
+/* A draw's time, summed for the log's "us in them" (context.c, frame.c)
+ * only with probe W or P: the two reads of the Pi's timer cost a draw about
+ * 5% (drawbench, 2026-12-17). Its start in the context, not in a local
+ * live through the draw; the sum out of line: with it inline, GCC stopped
+ * inlining draw_elements into its callers (the PC sampler, 2026-12-17). */
+static __attribute__((noinline)) void draw_clock_add(struct OGLES3Context *ctx)
+{
+    ctx->sum_draw += (double)(ULONG)(ogles2_clock_us() - ctx->t_draw);
+}
+static inline void draw_clock_start(struct OGLES3Context *ctx)
+{
+    if (__builtin_expect(ctx->probe & OGLES3_PROBE_TIMED, 0))
+        ctx->t_draw = ogles2_clock_us();
+}
+static inline void draw_clock_end(struct OGLES3Context *ctx)
+{
+    if (__builtin_expect(ctx->probe & OGLES3_PROBE_TIMED, 0))
+        draw_clock_add(ctx);
+}
+
 /* Probe P: the time since the last mark goes to stage k (frame.c reports
  * them): 0 checks and the index range, 1 shaders, 2 textures, 3 uniforms,
  * 4 vertex data, 5 the record, 6 indices, 7 the binning list. */
@@ -4205,11 +4225,11 @@ static BOOL arrays_ok(struct OGLES3Context *ctx, const struct OGLES3Program *p, 
 
 static void draw_instances(struct OGLES3Context *ctx, GLenum mode, GLint first, GLsizei count, GLsizei instances)
 {
-    ULONG t0 = ogles2_clock_us();
     struct OGLES3Program *p;
 
     if (!ogles2_entry_valid(ctx))
         return;
+    draw_clock_start(ctx);
     mark(ctx, -1);
     if (!draw_mode_ok(ctx, mode)) {
         ogles2_error(ctx, GL_INVALID_ENUM);
@@ -4244,7 +4264,7 @@ static void draw_instances(struct OGLES3Context *ctx, GLenum mode, GLint first, 
         return;
     draw_arrays(ctx, p, mode, first, count, 0, instances, 0);
     ctx->n_draws++;
-    ctx->sum_draw += (double)(ULONG)(ogles2_clock_us() - t0);
+    draw_clock_end(ctx);
 }
 
 void ogles2_glDrawArrays(struct OGLES3Context *ctx, GLenum mode, GLint first, GLsizei count)
@@ -4389,11 +4409,12 @@ static void draw_elements(struct OGLES3Context *ctx, GLenum mode, GLsizei count,
     struct OGLES3Draw *d;
     struct index_range *ir = 0;
     const struct OGLES3BufferHead *eb = 0;
-    ULONG lo = ~0UL, hi = 0, k, t0 = ogles2_clock_us(), uid = 0, serial = 0;
+    ULONG lo = ~0UL, hi = 0, k, uid = 0, serial = 0;
     BOOL restart;
 
     if (!ogles2_entry_valid(ctx))
         return;
+    draw_clock_start(ctx);
     mark(ctx, -1);
     restart = (ctx->state.caps & OGLES3_CAP_PRIMITIVE_RESTART) != 0;
     if (!draw_mode_ok(ctx, mode) ||
@@ -4573,7 +4594,7 @@ range_known:
                  ? (struct OGLES3Buffer *)(void *)eb : 0;
     draw_arrays(ctx, p, mode, (GLint)lo, (GLsizei)(hi - lo + 1), &el, instances, 0);
     ctx->n_draws++;
-    ctx->sum_draw += (double)(ULONG)(ogles2_clock_us() - t0);
+    draw_clock_end(ctx);
 }
 
 void ogles2_glDrawElements(struct OGLES3Context *ctx, GLenum mode, GLsizei count, GLenum type,

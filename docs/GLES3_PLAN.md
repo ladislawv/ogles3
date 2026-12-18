@@ -92,10 +92,46 @@ measured build above). The next release's library must be newer than 1.5. Instal
 the station then stopped answering during `m8-5` with it (the third time today, the first before any run of ours), and
 the copy in `LIBS:` was lost with it. After a power cycle, installed again: `m8-5` 420 PASS, 0 FAIL with the library
 1.5 (its log: "ogles3.library 1.5 init"; `results/ogles2-m8-5-20261217-201219`).
+**`draw_same` and `draw_static_indexed` (2026-12-17, evening; (a) committed 2026-12-18, (b) set aside):** probe P
+over both (1.5): per draw 1.26 us checks, 0.61 shaders, 0.92 textures, 0.83 uniforms, 1.12 vertex data, 0.79 record,
+0.40 / 0.26 indices, 0.96 binning list, the probe's own reads about 1.5 us of the 7.6; every stage made again for a
+draw the same as the last. Written: (a) a draw's time summed only with probe `W` (new) or `P` (`draw_clock_start`,
+`draw_clock_end`; the log's "us in them" says so without them); (b) the fragment shader's uniform stream reused
+(`fragment_uniforms`, out of line; v3dp.c's `fs_keyed`: constants, uniforms, state values, blend colour and TMU words
+only): while the variant, control list, context and constant buffer version are the same, its other words made
+again and compared with the stream itself; after a draw of the control list found it changed, none tried again in
+it (`fs_miss_gen`); probe `R` (new) writes it at each draw; probe P counts the reuses. `m8_draw`'s `test_reuse`
+(eight checks: the same draw three times, then a uniform, the texture, a texture parameter, its image, a sampler,
+the array or the viewport changed before a third draw): `m8-5` 428 passed with it; broken builds failed 4 (texture
+words not compared) and 6 (constant buffer version not compared). **Measured (rebooted, drawbench `ONLY=3`):** one
+binary with and without the letters: the clock reads cost 3-6% of a simple draw (`W`); the stream's reuse saved
+`draw_same` 8%, state-change draws 5-6%, others within 1% (`R`). **Against 1.5 (`ogles3.nj*`), three paddings, ABBA:
+`draw_same` -1.3%, `draw_static_indexed` -0.5%, but `scene_vao_per_draw` +3.6%, `scene_index_updates` +3.1%,
+`frame_mix` -1.3% fps:** the gains do not survive a build of their own; not for the port as it is. **Learnt on the
+way:** each word kept or compared costs on Emu68 (a key of 40 stores beside the stream: texture switches 6% slower);
+anything added to `draw_arrays` costs every draw (inlined, `fragment_uniforms` slowed the vertex stage 0.15 us);
+fields inserted into `OGLES3Context` moved later fields' alignment by 2 (the 68k ABI aligns longs to 2) and cost a
+few per cent: new fields go last; with `shader_record_body` in a third function GCC stopped inlining `attr_record`
+(three calls a draw). **Tried and dropped:** the shader record reused (`same_record` against the last record's own
+attribute records, only after both streams were reused): out of line its call cost what it saved (record stage 0.76
+us against 0.77-0.79). The station stopped answering twice more in these runs (once with the clock-only build).
+**The PC sampler on `scene_vao_per_draw` (2026-12-17, late; 1.5 `nj0` against the build above, A B B A, 4 s each,
+`tools/perf/libprof.py`, `cmpprof.py --per`), us a draw:** the clock reads saved 0.29 (`ogles2_clock_us` 0.29 -> 0.00);
+`fragment_uniforms` with `write_uniforms` 0.89 -> 0.89 in one build, 0.92 -> 1.07 in the next (the scene's streams
+never match: its tests and call); but unchanged functions moved as much: `arrays_ok` 1.06 -> 1.33 in one build and
+1.26 -> 1.04 in the next, `set_uniform` +0.20 / +0.05, `draw_arrays` -0.06 / +0.52, `glBindVertexArray` +0.05 /
++0.15 (the sampler counts at translated blocks' starts: where the code lies moves them). The library's time a draw
+19.84 -> 19.95 and 20.03 -> 21.02. So the scenes' 3% is not in the new code's work but in where everything lies; the
+changes' own worth, measured in one binary: the clock reads 0.29 us a draw, the stream's reuse 0.14 us a repeated
+draw and 0 to 0.15 us more a scene's draw. Also found: with the time's sum inline, GCC grew `draw_elements` (now
+`draw_clock_add`, out of line). **Decided (2026-12-18):** (a) committed alone (`ogles3.c0`: `m8-5` 428 PASS, 0 FAIL,
+`results/ogles2-m8-5-20261218-115205`; drawbench with `W` 2-8% slower a draw than without, its clock reads);
+`test_reuse` kept in `m8_draw`; (b) set aside as `tests/a1200/out/fragment-reuse-20261217.patch` (not in git; the
+whole change against `cef26f9`, (a) included), to be tried by the user.
 **Next here:** (1) and (2) are done (above, commit `03bccf8` on `es32`): a test build for the port, whose frames are
 mostly static meshes; (2b) the ~2% they cost the other draws (`draw_arrays`' spills); (2c) `gpu_elements`' base vertex
-(above); (3) `draw_same`'s 5%; (4) the uniform stream's cost a word (~48 ns); the fragment
-shader's written at every draw, changed or not (`vertex_uniforms` keeps the others'). For the port, no library change:
+(above); (3) `draw_same`'s 5%: the clock reads only with a probe (above, committed); the fragment stream's reuse set aside, no
+gain against 1.5 measurable (the sampler: placement, not the work); (4) the uniform stream's cost a word (~48 ns). For the port, no library change:
 a window that is all of a screen of its own (no copy, `window_is_screen`), and its framebuffer object drawn before the
 default framebuffer's first draw (two jobs a frame, not three).
 

@@ -1001,6 +1001,119 @@ static void test_in_place(void)
     glDeleteProgram(p);
 }
 
+/* Draws like the last one of their job, for a library that reuses what the
+ * last draw made (its fragment uniform stream or shader record, tried
+ * 2026-12-17: docs/GLES3_PLAN.md). The same draw twice, then one thing
+ * changed and a third draw in the frame: it shows the change.
+ * es3layer reads layer `layer` of a 2D array (red, green, blue, white); the
+ * arrays from static buffers (a client array is copied at each draw: a new
+ * record anyway). */
+static void rr_two(GLsizei n)
+{
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDrawArrays(GL_TRIANGLES, 0, n);
+    glDrawArrays(GL_TRIANGLES, 0, n);
+}
+
+static void test_reuse(void)
+{
+    static const GLfloat quads[3][12] = {
+        { -1, -1, 3, -1, -1, 3, -1, -1, 3, -1, -1, 3 },  /* the whole framebuffer (twice) */
+        { -1, -1, 0, -1, -1, 1, 0, -1, 0, 1, -1, 1 },    /* the left half */
+        { 0, -1, 1, -1, 0, 1, 1, -1, 1, 1, 0, 1 },       /* the right half */
+    };
+    static const GLubyte yellow[2 * 2 * 4] = { 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255 };
+    static const GLubyte green[2 * 2 * 4] = { 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255 };
+    GLuint p = program("es3layer"), t[2], sm[2], vb[3];
+    GLint pos, lay;
+    GLubyte *img;
+    int k;
+    if (!p) {
+        check(0, "reuse: es3layer links");
+        return;
+    }
+    glGenTextures(2, t);
+    for (k = 0; k < 2; k++) {
+        glBindTexture(GL_TEXTURE_2D_ARRAY, t[k]);
+        img = slices(2, 2, 4, k ? ramp : rgbw);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA, 2, 2, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
+        free(img);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    glBindTexture(GL_TEXTURE_2D_ARRAY, t[0]);
+    glGenBuffers(3, vb);
+    for (k = 0; k < 3; k++) {
+        glBindBuffer(GL_ARRAY_BUFFER, vb[k]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(quads[k]), quads[k], GL_STATIC_DRAW);
+    }
+    pos = glGetAttribLocation(p, "pos");
+    lay = glGetUniformLocation(p, "layer");
+    glUseProgram(p);
+    glUniform1i(glGetUniformLocation(p, "tex"), 0);
+    glBindBuffer(GL_ARRAY_BUFFER, vb[0]);
+    glVertexAttribPointer((GLuint)pos, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray((GLuint)pos);
+    glUniform1f(lay, 1.0f);
+
+    rr_two(3);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    check(ip_is(0, 255, 0, 0, 255, 0), "reuse: the same draw three times (green)");
+    rr_two(3);
+    glUniform1f(lay, 2.0f);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    check(ip_is(0, 0, 255, 0, 0, 255), "reuse: a uniform changed after two draws (blue)");
+    glUniform1f(lay, 1.0f);
+    rr_two(3);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, t[1]);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    check(ip_is(32, 223, 0, 32, 223, 0), "reuse: another texture bound after two draws");
+    glBindTexture(GL_TEXTURE_2D_ARRAY, t[0]);
+    rr_two(3);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_SWIZZLE_R, GL_ONE);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_SWIZZLE_R, GL_RED);
+    check(ip_is(255, 255, 0, 255, 255, 0), "reuse: a texture parameter changed after two draws (red swizzled to one)");
+    rr_two(3);
+    glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, 1, 2, 2, 1, GL_RGBA, GL_UNSIGNED_BYTE, yellow);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    check(ip_is(255, 255, 0, 255, 255, 0), "reuse: the texture's image changed after two draws (yellow)");
+    glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, 1, 2, 2, 1, GL_RGBA, GL_UNSIGNED_BYTE, green);
+    glGenSamplers(2, sm);
+    glSamplerParameteri(sm[0], GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glSamplerParameteri(sm[1], GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST); /* one level: incomplete */
+    glBindSampler(0, sm[0]);
+    rr_two(3);
+    glBindSampler(0, sm[1]);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    check(ip_is(0, 0, 0, 0, 0, 0), "reuse: an incomplete sampler bound after two draws (black)");
+    glBindSampler(0, 0);
+    glDeleteSamplers(2, sm);
+    /* the arrays: the right half, then the left from another buffer */
+    glBindBuffer(GL_ARRAY_BUFFER, vb[2]);
+    glVertexAttribPointer((GLuint)pos, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    rr_two(6);
+    glBindBuffer(GL_ARRAY_BUFFER, vb[1]);
+    glVertexAttribPointer((GLuint)pos, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    check(ip_is(0, 255, 0, 0, 255, 0), "reuse: another array after two draws (both halves)");
+    /* the viewport: the left half, then the right */
+    glBindBuffer(GL_ARRAY_BUFFER, vb[0]);
+    glVertexAttribPointer((GLuint)pos, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glViewport(0, 0, 32, 64);
+    rr_two(3);
+    glViewport(32, 0, 32, 64);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glViewport(0, 0, 64, 64);
+    check(ip_is(0, 255, 0, 0, 255, 0) && glGetError() == GL_NO_ERROR,
+          "reuse: another viewport after two draws (both halves)");
+    glDisableVertexAttribArray((GLuint)pos);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glDeleteBuffers(3, vb);
+    glDeleteTextures(2, t);
+    glDeleteProgram(p);
+}
+
 /* ES 3.0's instanced draws: es3inst moves instance i right by i; a quad
  * over the left half drawn twice is the whole picture, each half in its
  * instanced colour; a divisor of 2 gives both instances the first. */
@@ -4961,6 +5074,7 @@ int main(void)
     test_vao();
     test_index_ranges();
     test_in_place();
+    test_reuse();
     test_instanced();
     test_formats();
     test_fence();

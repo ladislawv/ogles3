@@ -174,6 +174,8 @@ struct OGLES3Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
                     ctx->probe |= OGLES3_PROBE_CPU_COPY;
                 else if (*p == 'I')
                     ctx->probe |= OGLES3_PROBE_NO_INPLACE;
+                else if (*p == 'W')
+                    ctx->probe |= OGLES3_PROBE_DRAW_TIME;
             }
             ogles2_log("aglCreateContext2: probes \"%s\" (ENV:OGLES3/Probe)", var);
             if ((ctx->probe & OGLES3_PROBE_ADDR) &&
@@ -360,10 +362,16 @@ void ogles2_aglDestroyContext(struct OGLES3Context *ctx)
                    (ULONG)(ctx->sum_present / ctx->n_swaps));
     if (ctx->n_swaps) {
         /* Uploads as totals: most happen while the program loads. */
-        ogles2_log("timing: per frame %lu draws, %lu us in them; in all %lu ms in glBuffer(Sub)Data, "
-                   "%lu ms in glTex(Sub)Image2D",
-                   ctx->n_draws / ctx->n_swaps, (ULONG)(ctx->sum_draw / ctx->n_swaps),
-                   (ULONG)(ctx->sum_bufdata / 1000), (ULONG)(ctx->sum_teximage / 1000));
+        if (ctx->probe & OGLES3_PROBE_TIMED)
+            ogles2_log("timing: per frame %lu draws, %lu us in them; in all %lu ms in glBuffer(Sub)Data, "
+                       "%lu ms in glTex(Sub)Image2D",
+                       ctx->n_draws / ctx->n_swaps, (ULONG)(ctx->sum_draw / ctx->n_swaps),
+                       (ULONG)(ctx->sum_bufdata / 1000), (ULONG)(ctx->sum_teximage / 1000));
+        else /* the draws untimed (draw.c's draw_clock_start) */
+            ogles2_log("timing: per frame %lu draws (their time with ENV:OGLES3/Probe W or P); in all %lu ms in "
+                       "glBuffer(Sub)Data, %lu ms in glTex(Sub)Image2D",
+                       ctx->n_draws / ctx->n_swaps, (ULONG)(ctx->sum_bufdata / 1000),
+                       (ULONG)(ctx->sum_teximage / 1000));
         if (ctx->probe & OGLES3_PROBE_PERIODIC)
             ogles2_log("timing: per frame in draws: %lu us checks, %lu shaders, %lu textures, %lu uniforms, "
                        "%lu vertex data, %lu record, %lu indices, %lu binning list",

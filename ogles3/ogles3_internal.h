@@ -1064,6 +1064,9 @@ struct OGLES3Context
     BOOL job_storage;               /* a draw of the open job stores into storage buffers (ES 3.1, draw.c) */
     BOOL job_bin_tmu;               /* a binning variant of the open job reads through the TMU (draw.c): it
                                      * could read what a running render writes, so no chain (job.c) */
+    /* Added last, so that the fields above keep their offsets (on Emu68 a
+     * field's alignment moved costs: drawbench, 2026-12-17) */
+    ULONG t_draw;                   /* the clock at the draw's start, when timed (OGLES3_PROBE_TIMED) */
 };
 
 #define OGLES3_DISCARD_COLOR   1
@@ -1098,6 +1101,9 @@ struct OGLES3Context
 #define OGLES3_PROBE_CPU_COPY 1024UL /* K: glCopyTex* through the CPU, not drawn by the GPU (copy.c) */
 #define OGLES3_PROBE_NO_ZS_SAVE 2048UL /* Z: depth and stencil not kept across a mid-frame flush (job.c) */
 #define OGLES3_PROBE_NO_INPLACE 4096UL /* I: element buffers' indices copied, never read where they lie (draw.c) */
+#define OGLES3_PROBE_DRAW_TIME 8192UL /* W: each draw's time summed (two clock reads a draw; P does it too) */
+/* The draws timed (draw.c: the clock read costs a draw about 5%, drawbench 2026-12-17) */
+#define OGLES3_PROBE_TIMED (OGLES3_PROBE_DRAW_TIME | OGLES3_PROBE_PERIODIC)
 
 void ogles2_state_init(struct OGLES3Context *ctx);
 BOOL ogles2_state_dither(struct OGLES3Context *ctx); /* GL_DITHER enabled */
