@@ -154,6 +154,20 @@ PASS (`results/ogles2-m8-5-20261218-130158`, "ogles3.library 1.6 init (18.12.202
 rebooted, 1.5 1.6 1.6 1.5: `glBufferSubData_960B` -31%, `glBufferData_960B` -24%, `draw_same` -4.0%,
 `draw_texture_switched` -2.9%, `scene_vao_per_draw` +2.6%, `scene_index_updates` +1.0%, `frame_mix` +2.0% fps. `LIBS:`
 on the station holds 1.6.
+**The port's report on the test build 1.6 (2026-12-18, `C:\- CPP\shay\3`):** the race, rebooted, 1.5 1.6 1.6 (the
+second 1.5 froze): 14.63, 14.66, 14.62 ms of 68k time a frame, images byte-identical: no difference (the race's
+uploads are few). Their drawbench, 1.5 / 1.6: `glBufferSubData_960B` -29%, `glBufferData_960B` -19% (ours -31%, -24%),
+the draw tests -3% to -8%, `draw_then_depth_clear` +6%, `frame_mix` +2%. **A freeze** of the whole A1200 (no ping, a
+manual reset) halfway through the race with 1.5, no probe; one the day before with 1.1 and probe P: not tied to a
+release, cause unknown, no log (ours in dEQP, above, are as unexplained). **The framebuffer object tip, with 1.1:** the
+screen's clear held back to its first draw and an off-screen target's clear skipped while it is clean: 19.00 / 18.66
+-> 17.65 / 17.56 ms (B A A B), about 1.2 ms a frame, where they expected 0.5 (two jobs at the 260 us we gave). **Why
+more:** the 260 us was the flush's CPU work alone; their 1.5 probe log has 1,163 us **waiting for the render** a job.
+In an application window a flush of the default framebuffer is never left running (`may_defer`: only a framebuffer
+object's job, an own screen's or a window that is all of its screen): their early screen clear was a job the 68k
+waited for (the screen's colour, depth and stencil stored), and the next one loaded them back. **What is left for
+them, no library change:** that window mode, which defers the default framebuffer's renders too (the GPU renders
+while the 68k builds the next frame) and drops the swap's copy (`ClipBlit`, 1,355 us a frame in their log).
 **Uploads timed only with a probe (2026-12-18):** `glBufferData`, `glBufferSubData`,
 `glTexImage2D` and `glTexSubImage2D` read the timer twice at every call, for the log's upload totals, as the draws
 did; now only with `W` or `P` (`ogles2_upload_timed`), and without them the log's closing line gives the draws'
@@ -178,8 +192,15 @@ installer replaces it whatever its version) with the draw path's work since beta
 arrays' copies kept, no timer reads in draws and uploads, the init line's date and release); the compiler unchanged
 (1.1). `release/ReadMe` section 1, `README.md` and the release texts renamed. `build_release.sh dist sdl`: the
 archives in `release/dist/`. Tested before the build: dEQP-GLES3/31 buffer, draw and vertex array groups with
-`2ba5bb7` only; `m8-5` with each later change; Quake III and Doom 3 with `2ba5bb7`, Doom 3 with `1985c46`. Not run:
-the archive on the A1200, dEQP's groups with the indices read in place.
+`2ba5bb7` only; `m8-5` with each later change; Quake III and Doom 3 with `2ba5bb7`, Doom 3 with `1985c46`. **Run on
+the A1200 from the user archive** (2026-12-18, 1.5 in `LIBS:`; `tests/a1200/out/beta2/`, not in git): unpacked with its
+LhA (311 files OK), `Execute Install-ogles3 ALL` (`ogles3.library 1.3 (18.12.2026)`, `v3dglslc3 1.1`), the nine
+examples from its drawer (FRAMES=300; `triangle` and `cube` ended by Ctrl-C): boing2026-ogles3 34.2 fps, boing2026
+58.1, boingocean-ogles3 49.9, boingocean 55.2, boingswarm-ogles3 102.4, juggler-ogles3 86.5, BoingFluidStorm 49.2;
+the log's one init line "1.3 init (18.12.2026, release 1.0.4-beta2)", nine contexts each freed to 0 bytes of GPU
+memory, no frame dropped (two `aglCreateContext2` failures: boingswarm's 16-bit modes tried first, as it should); then
+`m9-1` 3 PASS (`results/ogles2-m9-1-20261218-163224`) and `m8-5` 428 PASS (`-163251`) with the installed library.
+Not run: dEQP's groups with the indices read in place.
 **Release 1.0.4-beta1 (2026-12-10, the developer's request; tag `v1.0.4-beta1` and a GitHub pre-release):** the library
 1.3 (10.12.2026) with the fix below, `auto` without the loading frames and `OGLES3Open`'s newer library; the
 compiler unchanged (1.1). Install-ogles3 checks for 1.3. `build_release.sh dist sdl`: the archives in `release/dist/`.
