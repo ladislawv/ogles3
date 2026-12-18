@@ -142,12 +142,18 @@ drawbench is about 35% slower than ours with the same library on every test (`dr
 **The fragment stream's reuse with the version 1.6 (2026-12-18):** built as a test (HEAD and the patch, `ogles3.t16`),
 `m8-5` 428 PASS; drawbench rebooted, 1.5 1.6 1.6 1.5: slower than 1.5 on every draw test (`draw_same` +3.6%,
 `scene_vao_per_draw` +7.6%, `draw_texture_switched` +6.7%), with `R` in the same binary only 2-4% back on repeated
-draws: not sent (the user). **Test build 1.6 for the port (2026-12-18, `724d7a4`, the clock change only):**
+draws: not sent (the user). **Test build 1.6 for the port (2026-12-18; first built from `724d7a4`, not sent; then from
+`1985c46` with the library's init line giving the date and release name, `library.c`):**
 `tests/a1200/out/testbuild/ogles3-1.6-test-20261218.lha` (not in git; `OGLES3_LIB_REVISION` 6, date 18.12.2026,
-release "1.6 test" set only in the build's copy; drawbench the same binary as 1.5's), its ReadMe asks the race 1.5
-against 1.6 (1.5 1.6 1.6 1.5), the freeze, and gives the framebuffer object tip (3.3 jobs a frame). On our A1200:
-`m8-5` 428 PASS (`results/ogles2-m8-5-20261218-122200`); drawbench 1.5 1.6 1.6 1.5 after the runs above: draw tests
--3.2% to +1.4% (`draw_same` -1.0%, `scene_vao_per_draw` +1.4%): even. `LIBS:` on the station holds 1.6.
+release "1.6 test" set only in the build's copy, the user's choice; drawbench the same binary as 1.5's), with a ReadMe
+(the race 1.5 against 1.6 in 1.5 1.6 1.6 1.5, the freeze, the framebuffer object tip: 3.3 jobs a frame) and
+`Summary.html` for the port (what 1.4, 1.5 and 1.6 changed and gave, what was tried and dropped, why little is left in
+the draw path: the GPU's own input, Emu68's cost a memory access, every draw pays for added checks, placement's spread
+above what is left; open: the uniform stream's cost a word; and what helps on their side). On our A1200: `m8-5` 428
+PASS (`results/ogles2-m8-5-20261218-130158`, "ogles3.library 1.6 init (18.12.2026, release 1.6 test)"); drawbench
+rebooted, 1.5 1.6 1.6 1.5: `glBufferSubData_960B` -31%, `glBufferData_960B` -24%, `draw_same` -4.0%,
+`draw_texture_switched` -2.9%, `scene_vao_per_draw` +2.6%, `scene_index_updates` +1.0%, `frame_mix` +2.0% fps. `LIBS:`
+on the station holds 1.6.
 **Uploads timed only with a probe (2026-12-18):** `glBufferData`, `glBufferSubData`,
 `glTexImage2D` and `glTexSubImage2D` read the timer twice at every call, for the log's upload totals, as the draws
 did; now only with `W` or `P` (`ogles2_upload_timed`), and without them the log's closing line gives the draws'
