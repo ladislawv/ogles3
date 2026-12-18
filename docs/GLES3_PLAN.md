@@ -200,7 +200,11 @@ examples from its drawer (FRAMES=300; `triangle` and `cube` ended by Ctrl-C): bo
 the log's one init line "1.3 init (18.12.2026, release 1.0.4-beta2)", nine contexts each freed to 0 bytes of GPU
 memory, no frame dropped (two `aglCreateContext2` failures: boingswarm's 16-bit modes tried first, as it should); then
 `m9-1` 3 PASS (`results/ogles2-m9-1-20261218-163224`) and `m8-5` 428 PASS (`-163251`) with the installed library.
-Not run: dEQP's groups with the indices read in place.
+Then dEQP (`m8-2c`, `m8-3c`, the bridge compiling; the installed beta2 in each log), the groups of 2026-12-16 again:
+GLES3 `vertex_array_objects` 10, `default_vertex_array_object` 1, `buffer` 695, `draw` 323, `instanced` 45,
+`primitive_restart` 504, `lifetime` 58, `vertex_arrays` 1,005; GLES31 `vertex_attribute_binding` 31, `draw_base_vertex`
+114, `draw_indirect` 203 and 18 not supported: 2,989 passed, none failed, as with `2ba5bb7`
+(`results/ogles2-m8-2c-20261218-165110` to `ogles2-m8-3c-20261218-170404`).
 **Release 1.0.4-beta1 (2026-12-10, the developer's request; tag `v1.0.4-beta1` and a GitHub pre-release):** the library
 1.3 (10.12.2026) with the fix below, `auto` without the loading frames and `OGLES3Open`'s newer library; the
 compiler unchanged (1.1). Install-ogles3 checks for 1.3. `build_release.sh dist sdl`: the archives in `release/dist/`.
