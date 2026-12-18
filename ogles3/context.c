@@ -361,17 +361,16 @@ void ogles2_aglDestroyContext(struct OGLES3Context *ctx)
                    ctx->n_swaps, (ULONG)(ctx->sum_frame / (ctx->n_swaps - 1)),
                    (ULONG)(ctx->sum_present / ctx->n_swaps));
     if (ctx->n_swaps) {
-        /* Uploads as totals: most happen while the program loads. */
+        /* Uploads as totals: most happen while the program loads. Draws and uploads timed only with probe W or P
+         * (draw.c's draw_clock_start, ogles2_upload_timed). */
         if (ctx->probe & OGLES3_PROBE_TIMED)
             ogles2_log("timing: per frame %lu draws, %lu us in them; in all %lu ms in glBuffer(Sub)Data, "
                        "%lu ms in glTex(Sub)Image2D",
                        ctx->n_draws / ctx->n_swaps, (ULONG)(ctx->sum_draw / ctx->n_swaps),
                        (ULONG)(ctx->sum_bufdata / 1000), (ULONG)(ctx->sum_teximage / 1000));
-        else /* the draws untimed (draw.c's draw_clock_start) */
-            ogles2_log("timing: per frame %lu draws (their time with ENV:OGLES3/Probe W or P); in all %lu ms in "
-                       "glBuffer(Sub)Data, %lu ms in glTex(Sub)Image2D",
-                       ctx->n_draws / ctx->n_swaps, (ULONG)(ctx->sum_bufdata / 1000),
-                       (ULONG)(ctx->sum_teximage / 1000));
+        else
+            ogles2_log("timing: per frame %lu draws (their time and the uploads' with ENV:OGLES3/Probe W or P)",
+                       ctx->n_draws / ctx->n_swaps);
         if (ctx->probe & OGLES3_PROBE_PERIODIC)
             ogles2_log("timing: per frame in draws: %lu us checks, %lu shaders, %lu textures, %lu uniforms, "
                        "%lu vertex data, %lu record, %lu indices, %lu binning list",

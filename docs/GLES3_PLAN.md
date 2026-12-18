@@ -128,6 +128,36 @@ draw and 0 to 0.15 us more a scene's draw. Also found: with the time's sum inlin
 `results/ogles2-m8-5-20261218-115205`; drawbench with `W` 2-8% slower a draw than without, its clock reads);
 `test_reuse` kept in `m8_draw`; (b) set aside as `tests/a1200/out/fragment-reuse-20261217.patch` (not in git; the
 whole change against `cef26f9`, (a) included), to be tried by the user.
+**The port's report on the test build 1.5 (2026-12-18; their A1200, PiStorm32, Pi 4, the game's logic on a second ARM
+core):** their scripted race (5196 frames, 428 draws a frame) 16.0 -> 14.9 ms of 68k time a frame (p95 21.9 -> 20.3),
+images byte-identical; with probe `I` back at 1.4's figures: the gain is the indices read in place (90 of 100 draws;
+the others likely their `GL_STREAM_DRAW` ring: 27 stream copies a 100 draws). Probe P, per draw (465 a frame, the
+probe's reads included): uniforms 4.1 us (87 words), binning list 3.3, checks 3.3, vertex data 3.2, textures 1.8,
+shaders 1.5, record 1.5, indices 0.4 (1.9 with 1.4). 21365 jobs for 6513 swaps: 3.3 jobs a frame, each flush about
+260 us of CPU (the framebuffer object, 512x512, not yet drawn before the default framebuffer's first draw). Their
+drawbench is about 35% slower than ours with the same library on every test (`draw_same` 8.3 against 5.9 us,
+`scene_vao_per_draw` 9.7 against 7.2, `frame_mix` 499 against 660 fps; ours rebooted, two runs,
+`results/ogles2-drawbench-20261218-*`): our station's Pi 4 runs a faster firmware (the user); their 1.4 -> 1.5 differences there
+(-16% to +7%, one run each) within placement's spread. The freeze with many small index updates not retried.
+**The fragment stream's reuse with the version 1.6 (2026-12-18):** built as a test (HEAD and the patch, `ogles3.t16`),
+`m8-5` 428 PASS; drawbench rebooted, 1.5 1.6 1.6 1.5: slower than 1.5 on every draw test (`draw_same` +3.6%,
+`scene_vao_per_draw` +7.6%, `draw_texture_switched` +6.7%), with `R` in the same binary only 2-4% back on repeated
+draws: not sent (the user). **Test build 1.6 for the port (2026-12-18, `724d7a4`, the clock change only):**
+`tests/a1200/out/testbuild/ogles3-1.6-test-20261218.lha` (not in git; `OGLES3_LIB_REVISION` 6, date 18.12.2026,
+release "1.6 test" set only in the build's copy; drawbench the same binary as 1.5's), its ReadMe asks the race 1.5
+against 1.6 (1.5 1.6 1.6 1.5), the freeze, and gives the framebuffer object tip (3.3 jobs a frame). On our A1200:
+`m8-5` 428 PASS (`results/ogles2-m8-5-20261218-122200`); drawbench 1.5 1.6 1.6 1.5 after the runs above: draw tests
+-3.2% to +1.4% (`draw_same` -1.0%, `scene_vao_per_draw` +1.4%): even. `LIBS:` on the station holds 1.6.
+**Uploads timed only with a probe (2026-12-18):** `glBufferData`, `glBufferSubData`,
+`glTexImage2D` and `glTexSubImage2D` read the timer twice at every call, for the log's upload totals, as the draws
+did; now only with `W` or `P` (`ogles2_upload_timed`), and without them the log's closing line gives the draws'
+count alone. The other reads stay: about 8 a job (job.c) and 4 a swap (frame.c, display.c), a few us a frame, and
+the lines printed without a probe need them. On our A1200 (`ogles3.b0` against `c0`, rebooted, A B B A):
+`glBufferSubData_960B` 0.56 -> 0.39 us (-30%), `glBufferData_960B` 0.65 -> 0.50 (-23%), `frame_mix` +2.4% fps,
+the draw tests -2.3% to +3% (their code unchanged: placement); in one binary `W` puts back 0.17-0.19 us a call.
+`m8-5` 428 PASS (`results/ogles2-m8-5-20261218-123233`). Doom 3 (dhewm3, `demo1` timedemo, one run each, `c0` then
+`b0`): 2148 frames in 67.1 s, 32.0 fps both; 28109 against 28103 us between swaps (its uploads 604 us a frame): no
+difference a run shows.
 **Next here:** (1) and (2) are done (above, commit `03bccf8` on `es32`): a test build for the port, whose frames are
 mostly static meshes; (2b) the ~2% they cost the other draws (`draw_arrays`' spills); (2c) `gpu_elements`' base vertex
 (above); (3) `draw_same`'s 5%: the clock reads only with a probe (above, committed); the fragment stream's reuse set aside, no

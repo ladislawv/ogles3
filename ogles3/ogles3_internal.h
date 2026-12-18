@@ -1101,8 +1101,9 @@ struct OGLES3Context
 #define OGLES3_PROBE_CPU_COPY 1024UL /* K: glCopyTex* through the CPU, not drawn by the GPU (copy.c) */
 #define OGLES3_PROBE_NO_ZS_SAVE 2048UL /* Z: depth and stencil not kept across a mid-frame flush (job.c) */
 #define OGLES3_PROBE_NO_INPLACE 4096UL /* I: element buffers' indices copied, never read where they lie (draw.c) */
-#define OGLES3_PROBE_DRAW_TIME 8192UL /* W: each draw's time summed (two clock reads a draw; P does it too) */
-/* The draws timed (draw.c: the clock read costs a draw about 5%, drawbench 2026-12-17) */
+#define OGLES3_PROBE_DRAW_TIME 8192UL /* W: draws' and uploads' time summed (two clock reads each; P does it too) */
+/* The draws and uploads timed (draw.c, buffer.c, texture.c: the clock read costs a draw about 5%, drawbench
+ * 2026-12-17) */
 #define OGLES3_PROBE_TIMED (OGLES3_PROBE_DRAW_TIME | OGLES3_PROBE_PERIODIC)
 
 void ogles2_state_init(struct OGLES3Context *ctx);
@@ -1708,6 +1709,14 @@ static inline BOOL ogles2_entry_valid(const struct OGLES3Context *ctx)
 {
     (void)ctx;
     return TRUE;
+}
+/* An upload's time summed for the log (glBuffer(Sub)Data, glTex(Sub)Image2D):
+ * only with probe W or P, as a draw's (draw.c's draw_clock_start): two reads
+ * of the Pi's timer cost about 0.3 us a call (2026-12-18). The context of
+ * an entry: valid (above). */
+static inline BOOL ogles2_upload_timed(const struct OGLES3Context *ctx)
+{
+    return __builtin_expect((ctx->probe & OGLES3_PROBE_TIMED) != 0, 0);
 }
 /* The highest OpenGL ES version contexts may have: 3.0 and 3.1 only in test
  * builds until each is complete (Makefile, ES3=1 and ES31=1;
