@@ -1,14 +1,19 @@
 # OpenGL ES 3.0 and 3.1 on ogles2.library
 
-**The compiler without its execute bit (2026-12-31; ogles2's fix, its `8f56778e`; not released yet).** `v3dglslc3` copied to the Amiga by
+**The compiler without its execute bit (2026-12-31; ogles2's fix, its `8f56778e`; in the 1.1 archives made again on 2026-12-31).** `v3dglslc3` copied to the Amiga by
 hand can lose the bit, and the Shell then refuses it. The library did not see that (`SystemTagList` with `SYS_Asynch` succeeds once the
 Shell runs) and waited 60 s for each compile. `start_server` (`ogles3/compiler.c`) now looks at the bit before each start and sets it, the
 other bits kept; if it cannot, the compile fails at once and the log says why. `release/build_release.sh` packs the compiler with Unix's
-execute permission, as the examples. For 1.1 as released: `Protect LIBS:v3dglslc3 +e`.
+execute permission, as the examples. For the first 1.1 (26.12.2026): `Protect LIBS:v3dglslc3 +e`.
 Run on the A1200 (`ogles3-execbit-1-20261231-134832`: libraries built as 1.99 that look for the compiler in their own drawer only, and
 have a cache of their own), the bit removed, the cache empty, `m1_draw WINDOW`: without the fix three waits of 60 s and the link failed;
 with it the bit set, the archive bit kept, compiled, the pictures right (its memory check fails by 30 MB, the compiler staying in
 memory: with the program cached all 25 checks pass). Not tried: a write-protected volume.
+**In release 1.1 (2026-12-31, the user's request: the same version number):** the library stays 1.3 and the release 1.1; the library's date,
+31.12.2026, tells it from the first (26.12.2026). `build_release.sh dist sdl`: against the archives of 2026-12-27 only `ogles3.library` and
+`ReadMe` differ, so the user, SDK (`.lha`) and demos archives and `SHA256SUMS` are replaced, in `release/dist/` and in the GitHub release;
+the SDK zip and the two SDL archives are the same files as before. The tag `v1.1` is moved to this build's commit (it was on `b73c141`). The
+packed library has not run on the Amiga (the test's was the same source, built as 1.99).
 
 **Draws of a scene of many meshes (2026-12-16; not released yet; the port measured 14% less m68k time a frame, below).** A report from a game port (A1200, library
 1.1, its game logic on another ARM core; 385 `glDrawElements`, 390 `glBindVertexArray` and 429 program or uniform changes a frame,
@@ -577,7 +582,7 @@ A1200 was off). `ogles3.doc`: `GL_VERSION`'s 1.3, what of ES 3.2 is missing, the
 `glReadPixels` in 3.x contexts. `release/ReadMe`, `ReadMe-SDL`, `docs/SDL.md` (full screen has no copy; ES 3.x goes to ogles3), the bug report form
 (it asked for ogles2's log), `CONTRIBUTING.md` and `CLAUDE.md` (ogles2's names; the repositories are public). Compared file by
 file with `v1.1`'s: only these texts differ, the library, the compiler, the programs and the headers are the same files; the demos zip has no change and
-was kept. The five archives and `SHA256SUMS` replaced in the GitHub release; the tag `v1.1` stays on `b73c141`.
+was kept. The five archives and `SHA256SUMS` replaced in the GitHub release; the tag `v1.1` stayed on `b73c141` (moved on 2026-12-31, the entry at the top).
 
 **The binner's tile state address (`ogles2`'s GitHub issue 7; fixed 2026-12-10,
 released in 1.0.4-beta1).** `V3D_T0QTS_ENABLE` was byte-swapped twice, so the GPU never took our tile state buffer:

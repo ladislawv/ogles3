@@ -42,19 +42,25 @@ Contents
 
 1. New in 1.1
 -------------
-The library is 1.3 of 26.12.2026. The shader compiler is 1.0.1's (1.1),
+The library is 1.3 of 31.12.2026. The shader compiler is 1.0.1's (1.1),
 unchanged, so the shaders compiled into OGLES3Cache: stay. Install with
 Execute Install-ogles3, as before. If a beta of 1.0.4 or a test build is
 in LIBS:, do install this one: programs go on using the one in LIBS:
 otherwise. The betas are 1.3 too, tell them apart by the date
 (Version LIBS:ogles3.library FILE FULL).
 
-The archives were made again on 27.12.2026 with corrected texts (the
-SDK's guide said there were no geometry shaders). The library, the
-compiler and the programs are the same: no need to install them again.
+The archives were made again on 31.12.2026 with one more fix in the
+library, the first one under "Fixed". If your 1.1 is of 26.12.2026,
+install this one over it: the version number is the same. The compiler
+and the programs have not changed. (On 27.12.2026 only the texts were
+corrected: the SDK's guide said there were no geometry shaders.)
 
 Fixed:
 
+- The shader compiler, v3dglslc3, can lose its execute bit when it is
+  copied to the Amiga by hand. Programs then waited a minute for each
+  shader and failed. The library now sets the bit itself; where it
+  cannot (a write-protected disk), the log says so. (31.12.2026)
 - While another program was using the GPU, a program drawing with ogles3
   could write over part of that program's GPU memory (wrong pictures, a
   stall or a crash there). All earlier releases have the fault. MiniGL

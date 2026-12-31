@@ -32,7 +32,7 @@
  * takes a program's 1.3 before an installed 1.2. */
 #define OGLES3_LIB_VERSION  1
 #define OGLES3_LIB_REVISION 3
-#define OGLES3_LIB_DATE     "26.12.2026"
+#define OGLES3_LIB_DATE     "31.12.2026"
 /* v3dglslc3's revision (its version is the library's): its own, so that a new
  * library does not need a new compiler, whose new id would have every cache
  * compiled again. */
