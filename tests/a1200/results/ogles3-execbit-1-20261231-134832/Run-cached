@@ -1,0 +1,17 @@
+; Run-cached - as Run-new again: the program is in the cache, no compiler is started
+FailAt 21
+Assign EXB: ""
+Avail FLUSH >NIL:
+Assign OGLES3ExecT: EXB:cache-new
+SetEnv OGLES3/LogFile EXB:results/cached.log
+List EXB:new/libs
+CD EXB:new
+Date
+m1_draw WINDOW QUICK >EXB:results/cached.txt
+Date
+List EXB:new/libs
+CD EXB:
+UnSetEnv OGLES3/LogFile
+Assign OGLES3ExecT:
+Avail FLUSH >NIL:
+Assign EXB:

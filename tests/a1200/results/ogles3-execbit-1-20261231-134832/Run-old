@@ -1,0 +1,19 @@
+; Run-old - m1_draw with library 1.99 (without the fix), its compiler without the execute bit
+FailAt 21
+Assign EXB: ""
+Avail FLUSH >NIL:
+MakeDir EXB:cache-old
+Assign OGLES3ExecT: EXB:cache-old
+SetEnv OGLES3/LogFile EXB:results/old.log
+Protect EXB:old/libs/v3dglslc3 rwda
+List EXB:old/libs
+CD EXB:old
+Date
+m1_draw WINDOW >EXB:results/old.txt
+Date
+List EXB:old/libs
+CD EXB:
+UnSetEnv OGLES3/LogFile
+Assign OGLES3ExecT:
+Avail FLUSH >NIL:
+Assign EXB:
